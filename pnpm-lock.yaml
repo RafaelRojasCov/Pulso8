@@ -14,6 +14,15 @@ importers:
       '@tauri-apps/api':
         specifier: ^2.13.0
         version: 2.13.0
+      '@tauri-apps/plugin-dialog':
+        specifier: ^2.9.0
+        version: 2.9.0
+      '@tauri-apps/plugin-fs':
+        specifier: ^2.8.0
+        version: 2.8.0
+      idb-keyval:
+        specifier: ^6.3.0
+        version: 6.3.0
       immer:
         specifier: ^11.2.14
         version: 11.2.14
@@ -367,6 +376,12 @@ packages:
     engines: {node: '>= 10'}
     hasBin: true
 
+  '@tauri-apps/plugin-dialog@2.9.0':
+    resolution: {integrity: sha512-2IMHbcnBGurmEEe88uPd3/okUZdL9RgAkQem7N1lNWDnegsnQufHyeu79sIm+A20GeN34jZlxj5KEckAQIWk6w==}
+
+  '@tauri-apps/plugin-fs@2.8.0':
+    resolution: {integrity: sha512-CapOJxFvXx9hguQ0dOERgoHlpy6RwmEqafXZHWULWCkxYWSLmJOjLt5WZtyirbpMQVDWhYdHQUH4jSUoJ3oOow==}
+
   '@testing-library/dom@10.4.2':
     resolution: {integrity: sha512-yzr2S9HyAIdhz2/6qHgbs665Q7PKVcDF05vsOlHPxG1mo36gKVesdYVeDLnXgfjJ03CrKRk08knc6+E/9m8v2Q==}
     engines: {node: '>=18'}
@@ -654,6 +669,9 @@ packages:
   happy-dom@21.0.4:
     resolution: {integrity: sha512-tFm+GaLBgo6o0awHnvHaNoraVo27qJ+2tZEtZ+cIa08hXbeitrxAJajLI05hsUy/2/YTKcUjQYzHe5mCcraLBw==}
     engines: {node: '>=20.0.0'}
+
+  idb-keyval@6.3.0:
+    resolution: {integrity: sha512-um+2dgAWmYsu615EXpWVwSmapJhON0G43t3Ka/EVaohzPQXSMqKEqeDK/oIW3Ow+BXaF2PvSc+oBTFp793A5Ow==}
 
   immer@11.2.14:
     resolution: {integrity: sha512-Xujh/D+NWN1mM/eJb30ASOOTrI74DA6BV+SdkvfeIvHt8Pk70h0lP5l4LRIvBcEujxbw7LbVTFvcxgGg6pgvKA==}
@@ -1182,6 +1200,14 @@ snapshots:
       '@tauri-apps/cli-win32-ia32-msvc': 2.13.0
       '@tauri-apps/cli-win32-x64-msvc': 2.13.0
 
+  '@tauri-apps/plugin-dialog@2.9.0':
+    dependencies:
+      '@tauri-apps/api': 2.13.0
+
+  '@tauri-apps/plugin-fs@2.8.0':
+    dependencies:
+      '@tauri-apps/api': 2.13.0
+
   '@testing-library/dom@10.4.2':
     dependencies:
       '@babel/code-frame': 7.29.17
@@ -1376,6 +1402,8 @@ snapshots:
     transitivePeerDependencies:
       - bufferutil
       - utf-8-validate
+
+  idb-keyval@6.3.0: {}
 
   immer@11.2.14: {}
 

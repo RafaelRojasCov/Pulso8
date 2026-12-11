@@ -29,6 +29,8 @@ beforeEach(() => {
     undo: vi.fn(),
     redo: vi.fn(),
     save: vi.fn(),
+    saveAs: vi.fn(),
+    open: vi.fn(),
     selectedTrack: vi.fn(() => track),
     preview: vi.fn(),
     previewOff: vi.fn(),
@@ -70,6 +72,32 @@ test('Cmd/Ctrl+Z deshace; con Mayús rehace; Cmd/Ctrl+S guarda', () => {
     expect(actions.save).toHaveBeenCalledTimes(1);
     expect(actions.preview).not.toHaveBeenCalled();
   }
+});
+
+test('Mayús + Cmd/Ctrl + S guarda como, y Cmd/Ctrl + O abre; ambos sin los diálogos del navegador', () => {
+  for (const mod of [{ metaKey: true }, { ctrlKey: true }]) {
+    expect(down('KeyS', { ...mod, shiftKey: true }).defaultPrevented).toBe(true);
+    expect(down('KeyO', mod).defaultPrevented).toBe(true);
+  }
+  expect(actions.saveAs).toHaveBeenCalledTimes(2);
+  expect(actions.open).toHaveBeenCalledTimes(2);
+  expect(actions.save).not.toHaveBeenCalled();
+  expect(actions.preview).not.toHaveBeenCalled();
+});
+
+test('guardar como y abrir funcionan también escribiendo en un campo y no se repiten al mantener', () => {
+  const field = mount('<input data-target />');
+  down('KeyO', { metaKey: true }, field);
+  down('KeyO', { metaKey: true, repeat: true }, field);
+  down('KeyS', { metaKey: true, shiftKey: true }, field);
+  down('KeyS', { metaKey: true, shiftKey: true, repeat: true }, field);
+  expect(actions.open).toHaveBeenCalledTimes(1);
+  expect(actions.saveAs).toHaveBeenCalledTimes(1);
+});
+
+test('Alt + Cmd + O no es el atajo de abrir', () => {
+  down('KeyO', { metaKey: true, altKey: true });
+  expect(actions.open).not.toHaveBeenCalled();
 });
 
 test('mantener Cmd+Z deshace varias veces; Cmd+S solo guarda una', () => {

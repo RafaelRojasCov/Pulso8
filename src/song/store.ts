@@ -19,8 +19,10 @@ export interface StudioState {
   edit: (recipe: (draft: Song) => void) => void;
   undo: () => void;
   redo: () => void;
-  replaceSong: (song: Song) => void;
-  markSaved: () => void;
+  /** Pone otra canción y borra el historial. `dirty` la deja como sin guardar (al recuperarla). */
+  replaceSong: (song: Song, options?: { dirty?: boolean }) => void;
+  /** Da por guardada `song`, la que se escribió: lo editado desde entonces sigue sin guardar. */
+  markSaved: (song: Song) => void;
   beginGesture: () => void;
   endGesture: () => void;
   selectTrack: (id: string) => void;
@@ -32,7 +34,8 @@ export interface StudioState {
 interface Internals {
   past: Song[];
   future: Song[];
-  saved: Song;
+  /** null: nada de lo que hay coincide con lo guardado. */
+  saved: Song | null;
   gestureBase: Song | null;
 }
 
@@ -106,17 +109,17 @@ export function createStudioStore(initial: Song = createSong()) {
         apply(next);
       },
 
-      replaceSong: (song) => {
+      replaceSong: (song, { dirty = false } = {}) => {
         internals.past = [];
         internals.future = [];
         internals.gestureBase = null;
-        internals.saved = song;
+        internals.saved = dirty ? null : song;
         apply(song);
       },
 
-      markSaved: () => {
-        internals.saved = get().song;
-        set({ dirty: false });
+      markSaved: (song) => {
+        internals.saved = song;
+        set({ dirty: get().song !== song });
       },
 
       beginGesture: () => {

@@ -4,19 +4,17 @@ import { es } from '../i18n/es';
 import { useStudio } from '../song/store';
 import { BottomPanel } from './BottomPanel';
 import { Notice } from './components/Notice';
+import { fileUi, useFileUi } from './fileUi';
 import { keyOff, keyOn } from './notePreview';
+import { session } from './appSession';
 import { PatternBar } from './pattern/PatternBar';
 import { PatternView } from './pattern/PatternView';
 import { PIANO_ROLL_ID, PianoRoll } from './piano/PianoRoll';
 import { RollTools } from './piano/RollTools';
 import { SoundLibrary } from './SoundLibrary';
 import { TopBar } from './TopBar';
+import { UnsavedDialog } from './UnsavedDialog';
 import { useShortcuts } from './useShortcuts';
-
-interface AppProps {
-  /** Cmd o Ctrl + S. */
-  onSave?: () => void;
-}
 
 /** Deja el motor listo con el primer clic o tecla: antes, el navegador no deja sonar. */
 function useAudioOnFirstGesture() {
@@ -33,6 +31,18 @@ function useAudioOnFirstGesture() {
   }, []);
 }
 
+function FileNotice() {
+  const message = useFileUi((s) => s.message);
+  return (
+    <Notice
+      lift
+      message={message}
+      action={{ label: es.notice.understood, onClick: fileUi.dismiss }}
+      onDismiss={fileUi.dismiss}
+    />
+  );
+}
+
 function PlaybackError() {
   const { error } = usePlayback();
   return (
@@ -44,14 +54,16 @@ function PlaybackError() {
   );
 }
 
-export function App({ onSave = () => {} }: AppProps) {
+export function App() {
   const [panelOpen, setPanelOpen] = useState(true);
   useAudioOnFirstGesture();
   useShortcuts({
     toggle: playback.toggle,
     undo: () => useStudio.getState().undo(),
     redo: () => useStudio.getState().redo(),
-    save: onSave,
+    save: () => void session.save(),
+    saveAs: () => void session.saveAs(),
+    open: () => void session.open(),
     selectedTrack: () => {
       const { song, selectedTrackId } = useStudio.getState();
       return song.tracks.find((t) => t.id === selectedTrackId)!;
@@ -80,6 +92,8 @@ export function App({ onSave = () => {} }: AppProps) {
         </BottomPanel>
       </div>
       <PlaybackError />
+      <FileNotice />
+      <UnsavedDialog />
     </div>
   );
 }

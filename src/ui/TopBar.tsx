@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Play, Redo2, Repeat, Square, Undo2 } from 'lucide-react';
+import { ChevronsUpDown, Menu as MenuIcon, Play, Redo2, Repeat, Square, Undo2 } from 'lucide-react';
 import { playback, usePlayback } from '../audio/playback';
 import { es } from '../i18n/es';
 import { useStudio } from '../song/store';
@@ -6,11 +6,13 @@ import type { ScaleKind } from '../song/types';
 import { Field } from './components/Field';
 import { IconButton } from './components/Button';
 import { Logo } from './components/Logo';
+import { Menu } from './components/Menu';
 import { NumberField } from './components/NumberField';
 import { Segmented } from './components/Segmented';
 import { Select } from './components/Select';
 import { TextField } from './components/TextField';
 import { Tooltip } from './components/Tooltip';
+import { session } from './appSession';
 import { SHORTCUTS } from './keys';
 
 const MIN_BPM = 60;
@@ -40,7 +42,9 @@ export function TopBar() {
     >
       <div className="flex min-w-0 items-center gap-4">
         <Logo />
+        <FileMenu />
         <SongTitle />
+        <UnsavedDot />
       </div>
       <div className="flex items-center gap-4">
         <Transport />
@@ -50,6 +54,31 @@ export function TopBar() {
         <History />
       </div>
     </header>
+  );
+}
+
+function FileMenu() {
+  return (
+    <Menu
+      icon={MenuIcon}
+      label={es.menu.button}
+      hint={es.menu.buttonHint}
+      items={[
+        { label: es.menu.new, onSelect: () => void session.newSong() },
+        { label: es.menu.open, shortcut: SHORTCUTS.open, onSelect: () => void session.open() },
+        { label: es.menu.save, shortcut: SHORTCUTS.save, onSelect: () => void session.save() },
+        { label: es.menu.saveAs, shortcut: SHORTCUTS.saveAs, onSelect: () => void session.saveAs() },
+      ]}
+    />
+  );
+}
+
+/** El punto junto al título: la canción tiene cambios que no están en un archivo. */
+function UnsavedDot() {
+  const dirty = useStudio((s) => s.dirty);
+  if (!dirty) return null;
+  return (
+    <span role="img" aria-label={es.menu.unsavedDot} title={es.menu.unsavedDot} className="size-2 shrink-0 rounded-full bg-ink" />
   );
 }
 

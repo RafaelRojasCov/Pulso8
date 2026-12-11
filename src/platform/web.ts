@@ -1,0 +1,134 @@
+import { es } from '../i18n/es';
+import { FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
+
+/** Lo que se usa de File System Access (no está en los tipos de TypeScript). */
+interface Writable {
+  write(data: string | Uint8Array<ArrayBuffer>): Promise<void>;
+  close(): Promise<void>;
+  abort(): Promise<void>;
+}
+interface FileHandle {
+  name: string;
+  getFile(): Promise<File>;
+  createWritable(): Promise<Writable>;
+}
+interface PickerOptions {
+  suggestedName?: string;
+  multiple?: boolean;
+  types?: Array<{ description: string; accept: Record<string, string[]> }>;
+}
+type FsWindow = Window & {
+  showOpenFilePicker?: (options?: PickerOptions) => Promise<FileHandle[]>;
+  showSaveFilePicker?: (options?: PickerOptions) => Promise<FileHandle>;
+};
+
+const SONG_TYPES = [
+  { description: es.file.pickerDescription, accept: { 'application/json': [`.${FILE_EXTENSION}`] } },
+];
+
+/** Lo que `save` devuelve cuando solo se pudo descargar: no hay dónde volver a escribir. */
+const DOWNLOAD = Object.freeze({ download: true });
+
+const isAbort = (error: unknown) => error instanceof DOMException && error.name === 'AbortError';
+
+async function writeTo(handle: FileHandle, data: string | Uint8Array<ArrayBuffer>): Promise<void> {
+  // La escritura no toca el archivo hasta `close`: si falla, queda lo anterior.
+  const writable = await handle.createWritable();
+  try {
+    await writable.write(data);
+  } catch (error) {
+    await writable.abort().catch(() => {});
+    throw error;
+  }
+  await writable.close();
+}
+
+function download(win: Window, data: BlobPart, name: string, type: string): void {
+  const url = URL.createObjectURL(new Blob([data], { type }));
+  const link = win.document.createElement('a');
+  link.href = url;
+  link.download = name;
+  link.click();
+  // Se deja un momento: algunos navegadores empiezan la descarga después del clic.
+  setTimeout(() => URL.revokeObjectURL(url), 10_000);
+}
+
+/** Sin File System Access: un campo de archivo, con detección de «Cancelar». */
+function pickWithInput(win: Window): Promise<File | null> {
+  return new Promise((resolve) => {
+    const input = win.document.createElement('input');
+    input.type = 'file';
+    input.accept = `.${FILE_EXTENSION}`;
+    input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
+    input.addEventListener('cancel', () => resolve(null), { once: true });
+    input.click();
+  });
+}
+
+export function createWebHost(win: FsWindow = window): Host {
+  const files: FilePort = {
+    async open(): Promise<OpenedFile | null> {
+      if (win.showOpenFilePicker) {
+        let handle: FileHandle | undefined;
+        try {
+          [handle] = await win.showOpenFilePicker({ multiple: false, types: SONG_TYPES });
+        } catch (error) {
+          if (isAbort(error)) return null;
+          throw error;
+        }
+        if (!handle) return null;
+        const file = await handle.getFile();
+        return { name: file.name, text: await file.text(), handle };
+      }
+      const file = await pickWithInput(win);
+      return file ? { name: file.name, text: await file.text(), handle: DOWNLOAD } : null;
+    },
+
+    async save(text, name, handle) {
+      if (!win.showSaveFilePicker) {
+        download(win, text, name, 'application/json');
+        return DOWNLOAD;
+      }
+      let target = handle as FileHandle | undefined;
+      if (!target || typeof target.createWritable !== 'function') {
+        try {
+          target = await win.showSaveFilePicker({ suggestedName: name, types: SONG_TYPES });
+        } catch (error) {
+          if (isAbort(error)) return null;
+          throw error;
+        }
+      }
+      await writeTo(target, text);
+      return target;
+    },
+
+    async saveBinary(bytes, name) {
+      const data = bytes as Uint8Array<ArrayBuffer>;
+      if (!win.showSaveFilePicker) {
+        download(win, data, name, 'application/octet-stream');
+        return true;
+      }
+      try {
+        await writeTo(await win.showSaveFilePicker({ suggestedName: name }), data);
+        return true;
+      } catch (error) {
+        if (isAbort(error)) return false;
+        throw error;
+      }
+    },
+  };
+
+  return {
+    files,
+    attach({ isDirty }: HostHooks) {
+      const onBeforeUnload = (event: BeforeUnloadEvent) => {
+        if (!isDirty()) return;
+        event.preventDefault();
+        // Algunos navegadores todavía piden esto.
+        event.returnValue = '';
+      };
+      win.addEventListener('beforeunload', onBeforeUnload);
+      return () => win.removeEventListener('beforeunload', onBeforeUnload);
+    },
+  };
+}

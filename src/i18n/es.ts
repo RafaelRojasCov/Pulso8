@@ -11,6 +11,41 @@ export const es = {
   notice: {
     retry: 'Reintentar',
     dismiss: 'Cerrar el aviso',
+    understood: 'Entendido',
+  },
+  file: {
+    untitled: 'Sin título',
+    pickerDescription: 'Canción de Pulso8',
+    damaged: (name: string) => `«${name}» está dañado y no se pudo abrir. Tu canción sigue como estaba.`,
+    newer: (name: string) =>
+      `«${name}» se hizo con una versión más nueva de Pulso8 y esta no lo puede abrir. Tu canción sigue como estaba.`,
+    openFailedAny: (reason: string) => `No se pudo abrir el archivo: ${reason}.`,
+    saveFailed: (reason: string) => `No se pudo guardar: ${reason}. Los cambios siguen sin guardar.`,
+    rescued:
+      'No se pudo leer el autoguardado anterior. Se conservó una copia aparte y se empezó con la canción de ejemplo.',
+    unavailable:
+      'No se pudo leer el autoguardado: esta sesión no se guardará sola. Guarda la canción en un archivo.',
+  },
+  menu: {
+    button: 'Archivo',
+    buttonHint: 'Nueva, abrir y guardar canciones.',
+    new: 'Nueva',
+    open: 'Abrir…',
+    save: 'Guardar',
+    saveAs: 'Guardar como…',
+    unsavedDot: 'Cambios sin guardar',
+    shortcuts: {
+      open: { mac: '⌘ O', other: 'Ctrl + O' },
+      save: { mac: '⌘ S', other: 'Ctrl + S' },
+      saveAs: { mac: '⇧ ⌘ S', other: 'Ctrl + Mayús + S' },
+    },
+  },
+  unsaved: {
+    title: (name: string) => `¿Guardar los cambios de «${name}»?`,
+    body: 'Si no los guardas, se perderán.',
+    save: 'Guardar',
+    discard: 'No guardar',
+    cancel: 'Cancelar',
   },
   /** Nombres de los atajos, según el sistema. */
   shortcuts: {

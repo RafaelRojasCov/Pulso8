@@ -89,7 +89,7 @@ describe('dirty', () => {
     expect(s().dirty).toBe(false);
     addNote(0);
     expect(s().dirty).toBe(true);
-    s().markSaved();
+    s().markSaved(s().song);
     expect(s().dirty).toBe(false);
     addNote(24);
     expect(s().dirty).toBe(true);
@@ -98,6 +98,27 @@ describe('dirty', () => {
     s().undo();
     expect(s().dirty).toBe(true);
     s().redo();
+    expect(s().dirty).toBe(false);
+  });
+
+  test('lo que se editó mientras se guardaba sigue sin guardar', () => {
+    const { s, addNote } = setup();
+    addNote(0);
+    const serialized = s().song;
+    addNote(24);
+    s().markSaved(serialized);
+    expect(s().dirty).toBe(true);
+    s().undo();
+    expect(s().dirty).toBe(false);
+  });
+
+  test('replaceSong puede dejar la canción como sin guardar', () => {
+    const { s } = setup();
+    const other = createSong();
+    s().replaceSong(other, { dirty: true });
+    expect(s().song).toBe(other);
+    expect(s().dirty).toBe(true);
+    s().markSaved(other);
     expect(s().dirty).toBe(false);
   });
 

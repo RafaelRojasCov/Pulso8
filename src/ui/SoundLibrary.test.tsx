@@ -86,6 +86,8 @@ test('Espacio escucha mientras se mantiene y no reproduce la canción', () => {
     undo: vi.fn(),
     redo: vi.fn(),
     save: vi.fn(),
+    saveAs: vi.fn(),
+    open: vi.fn(),
     selectedTrack: () => studio().song.tracks[0]!,
     preview: vi.fn(),
     previewOff: vi.fn(),

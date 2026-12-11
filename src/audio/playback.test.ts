@@ -118,7 +118,7 @@ describe('cargar', () => {
     s().selectHit(1);
     s().beginGesture();
     s().endGesture();
-    s().markSaved();
+    s().markSaved(s().song);
     playback.preview(s().song.tracks[0]!.id, 60);
     playback.preview(s().song.tracks[0]!.id, 62);
     expect(compilePattern).toHaveBeenCalledTimes(compiled);

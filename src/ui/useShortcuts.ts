@@ -8,6 +8,8 @@ export interface ShortcutActions {
   undo(): void;
   redo(): void;
   save(): void;
+  saveAs(): void;
+  open(): void;
   selectedTrack(): PianoTrack;
   preview(trackId: string, pitch: number): void;
   previewOff(): void;
@@ -64,9 +66,12 @@ export function attachShortcuts(target: Window, actions: ShortcutActions): () =>
     if (event.defaultPrevented || event.isComposing) return;
 
     if (command && !event.altKey) {
-      if (code === 'KeyS' && !event.shiftKey) {
+      if (code === 'KeyS') {
         event.preventDefault();
-        if (!event.repeat) actions.save();
+        if (!event.repeat) (event.shiftKey ? actions.saveAs : actions.save)();
+      } else if (code === 'KeyO' && !event.shiftKey) {
+        event.preventDefault();
+        if (!event.repeat) actions.open();
       } else if (code === 'KeyZ' && !within(event.target, `${TEXT_FIELD}, ${OWN_KEYS}`)) {
         event.preventDefault();
         if (event.shiftKey) actions.redo();
@@ -123,6 +128,8 @@ export function useShortcuts(actions: ShortcutActions): void {
         undo: () => latest.current.undo(),
         redo: () => latest.current.redo(),
         save: () => latest.current.save(),
+        saveAs: () => latest.current.saveAs(),
+        open: () => latest.current.open(),
         selectedTrack: () => latest.current.selectedTrack(),
         preview: (trackId, pitch) => latest.current.preview(trackId, pitch),
         previewOff: () => latest.current.previewOff(),

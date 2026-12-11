@@ -1,0 +1,57 @@
+import { playback } from '../audio/playback';
+import { es } from '../i18n/es';
+import type { FilePort, Host } from '../platform/files';
+import { loadHost } from '../platform';
+import { createAutosave } from '../song/autosave';
+import { createSession } from '../song/session';
+import { useStudio } from '../song/store';
+import { fileUi } from './fileUi';
+
+let hostLoading: Promise<Host> | null = null;
+const host = () => (hostLoading ??= loadHost());
+
+/** Los archivos de la plataforma, que se carga la primera vez que hace falta. */
+const files: FilePort = {
+  open: async () => (await host()).files.open(),
+  save: async (text, name, handle) => (await host()).files.save(text, name, handle),
+  saveBinary: async (bytes, name) => (await host()).files.saveBinary(bytes, name),
+};
+
+export const autosave = createAutosave({
+  studio: useStudio,
+  onRestore: (song, dirty) => session.restore(song, dirty),
+  notify: fileUi.notify,
+});
+
+export const session = createSession({
+  studio: useStudio,
+  files,
+  stopPlayback: playback.stop,
+  commitEdits: () => {
+    // Un campo de texto solo entrega lo escrito al perder el foco.
+    const active = document.activeElement;
+    if (active instanceof HTMLElement) active.blur();
+  },
+  askUnsaved: () => fileUi.askUnsaved(useStudio.getState().song.title),
+  notify: fileUi.notify,
+  discardAutosave: () => autosave.clear(),
+});
+
+/** Antes de mostrar nada: recupera lo autoguardado y empieza a autoguardar. */
+export async function startAutosave(): Promise<void> {
+  await autosave.restore();
+  autosave.start();
+  const flush = () => void autosave.flush();
+  document.addEventListener('visibilitychange', () => document.hidden && flush());
+  window.addEventListener('pagehide', flush);
+}
+
+/** Engancha el cierre de la ventana y los archivos que llegan de fuera. */
+export async function attachHost(): Promise<void> {
+  (await host()).attach({
+    isDirty: () => useStudio.getState().dirty,
+    requestClose: () => session.requestClose(),
+    openRequested: (file) => void session.openFile(file),
+    openFailed: (reason) => fileUi.notify(es.file.openFailedAny(reason)),
+  });
+}

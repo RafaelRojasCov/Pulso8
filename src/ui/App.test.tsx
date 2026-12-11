@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { MotionGlobalConfig } from 'motion/react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { es } from '../i18n/es';
 import { createNote, createSong } from '../song/factory';
 import { useStudio } from '../song/store';
@@ -20,6 +20,14 @@ const sound = vi.hoisted(() => ({
 }));
 const playing = vi.hoisted(() => ({ playing: false, loop: true, error: null as string | null }));
 vi.mock('../audio/playback', () => ({ playback: sound, usePlayback: () => playing }));
+
+const session = vi.hoisted(() => ({
+  newSong: vi.fn(),
+  open: vi.fn(),
+  save: vi.fn(),
+  saveAs: vi.fn(),
+}));
+vi.mock('./appSession', () => ({ session }));
 
 MotionGlobalConfig.skipAnimations = true;
 const { App } = await import('./App');
@@ -171,7 +179,7 @@ test('un fallo de audio se avisa sin interrumpir, con reintentar y cerrar', () =
   cleanup();
   playing.error = es.audio.engineFailed;
   render(<App />);
-  const notice = screen.getByRole('status');
+  const notice = screen.getAllByRole('status')[0]!;
   expect(notice.textContent).toContain(es.audio.engineFailed);
   fireEvent.click(within(notice).getByRole('button', { name: 'Reintentar' }));
   fireEvent.click(within(notice).getByRole('button', { name: es.notice.dismiss }));
@@ -207,4 +215,51 @@ test('la explicación aparece al pasar el cursor, con el atajo, y se cierra con 
   } finally {
     vi.useRealTimers();
   }
+});
+
+describe('archivo', () => {
+  test('el menú ofrece Nueva, Abrir, Guardar y Guardar como, y cada uno hace lo suyo', () => {
+    const menuButton = button('Archivo');
+    expect(menuButton.getAttribute('aria-haspopup')).toBe('menu');
+    for (const [name, action] of [
+      ['Nueva', session.newSong],
+      ['Abrir…', session.open],
+      ['Guardar', session.save],
+      ['Guardar como…', session.saveAs],
+    ] as const) {
+      fireEvent.click(button('Archivo'));
+      expect(menuButton.getAttribute('aria-expanded')).toBe('true');
+      fireEvent.click(screen.getByText(name, { selector: '[role="menuitem"] span' }));
+      expect(action).toHaveBeenCalledTimes(1);
+      expect(screen.queryByRole('menu')).toBeNull();
+    }
+  });
+
+  test('Escape cierra el menú y devuelve el foco al botón', () => {
+    fireEvent.click(button('Archivo'));
+    const items = screen.getAllByRole('menuitem');
+    expect(document.activeElement).toBe(items[0]);
+    fireEvent.keyDown(items[0]!, { key: 'ArrowUp' });
+    expect(document.activeElement).toBe(items.at(-1));
+    fireEvent.keyDown(items.at(-1)!, { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(button('Archivo'));
+  });
+
+  test('los atajos llaman a guardar, guardar como y abrir', () => {
+    fireEvent.keyDown(window, { code: 'KeyS', ctrlKey: true });
+    fireEvent.keyDown(window, { code: 'KeyS', ctrlKey: true, shiftKey: true });
+    fireEvent.keyDown(window, { code: 'KeyO', ctrlKey: true });
+    expect(session.save).toHaveBeenCalledTimes(1);
+    expect(session.saveAs).toHaveBeenCalledTimes(1);
+    expect(session.open).toHaveBeenCalledTimes(1);
+  });
+
+  test('el punto de cambios sin guardar aparece y desaparece con un nombre accesible', () => {
+    expect(screen.queryByRole('img', { name: 'Cambios sin guardar' })).toBeNull();
+    act(() => studio().edit((song) => void (song.bpm = 99)));
+    expect(screen.getByRole('img', { name: 'Cambios sin guardar' })).toBeTruthy();
+    act(() => studio().markSaved(studio().song));
+    expect(screen.queryByRole('img', { name: 'Cambios sin guardar' })).toBeNull();
+  });
 });

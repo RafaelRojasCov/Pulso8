@@ -10,6 +10,9 @@ export const SHORTCUTS = {
   toggle: es.shortcuts.toggle,
   undo: es.shortcuts.undo[system],
   redo: es.shortcuts.redo[system],
+  open: es.menu.shortcuts.open[system],
+  save: es.menu.shortcuts.save[system],
+  saveAs: es.menu.shortcuts.saveAs[system],
   zoom: es.roll.zoomHint[system],
 };
 

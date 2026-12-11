@@ -1,0 +1,154 @@
+// @vitest-environment happy-dom
+import { afterEach, describe, expect, test, vi } from 'vitest';
+import { createWebHost } from './web';
+
+afterEach(() => vi.restoreAllMocks());
+
+function fakeHandle(name: string, text = '') {
+  const writes: string[] = [];
+  const writable = {
+    write: vi.fn(async (data: string) => void writes.push(data)),
+    close: vi.fn(async () => {}),
+    abort: vi.fn(async () => {}),
+  };
+  return {
+    name,
+    writes,
+    writable,
+    getFile: async () => new File([text], name),
+    createWritable: async () => writable,
+  };
+}
+
+const abort = () => new DOMException('cancelado', 'AbortError');
+
+describe('con File System Access', () => {
+  test('abre con el selector y devuelve el handle', async () => {
+    const handle = fakeHandle('a.pulso8', '{"x":1}');
+    const win = Object.assign(window, { showOpenFilePicker: vi.fn(async () => [handle]) });
+    const opened = await createWebHost(win).files.open();
+    expect(opened).toEqual({ name: 'a.pulso8', text: '{"x":1}', handle });
+  });
+
+  test('AbortError al abrir es cancelar', async () => {
+    const win = Object.assign(window, {
+      showOpenFilePicker: vi.fn(async () => {
+        throw abort();
+      }),
+    });
+    expect(await createWebHost(win).files.open()).toBeNull();
+  });
+
+  test('otro error al abrir se propaga', async () => {
+    const win = Object.assign(window, {
+      showOpenFilePicker: vi.fn(async () => {
+        throw new Error('sin permiso');
+      }),
+    });
+    await expect(createWebHost(win).files.open()).rejects.toThrow('sin permiso');
+  });
+
+  test('guarda en un archivo nuevo y devuelve su handle', async () => {
+    const handle = fakeHandle('b.pulso8');
+    const picker = vi.fn(async () => handle);
+    const win = Object.assign(window, { showSaveFilePicker: picker });
+    const result = await createWebHost(win).files.save('texto', 'Bosque.pulso8');
+    expect(result).toBe(handle);
+    expect(picker).toHaveBeenCalledWith(expect.objectContaining({ suggestedName: 'Bosque.pulso8' }));
+    expect(handle.writes).toEqual(['texto']);
+    expect(handle.writable.close).toHaveBeenCalled();
+  });
+
+  test('con un handle conocido no vuelve a preguntar', async () => {
+    const handle = fakeHandle('b.pulso8');
+    const picker = vi.fn();
+    const win = Object.assign(window, { showSaveFilePicker: picker });
+    expect(await createWebHost(win).files.save('texto', 'x.pulso8', handle)).toBe(handle);
+    expect(picker).not.toHaveBeenCalled();
+    expect(handle.writes).toEqual(['texto']);
+  });
+
+  test('AbortError al guardar es cancelar', async () => {
+    const win = Object.assign(window, {
+      showSaveFilePicker: vi.fn(async () => {
+        throw abort();
+      }),
+    });
+    expect(await createWebHost(win).files.save('t', 'x.pulso8')).toBeNull();
+  });
+
+  test('si falla al escribir, aborta la escritura y propaga el error', async () => {
+    const handle = fakeHandle('b.pulso8');
+    handle.writable.write.mockRejectedValue(new Error('disco lleno'));
+    const win = Object.assign(window, { showSaveFilePicker: vi.fn(async () => handle) });
+    await expect(createWebHost(win).files.save('t', 'x.pulso8')).rejects.toThrow('disco lleno');
+    expect(handle.writable.abort).toHaveBeenCalled();
+    expect(handle.writable.close).not.toHaveBeenCalled();
+  });
+});
+
+describe('sin File System Access', () => {
+  const plain = () => {
+    const win = window as unknown as Record<string, unknown>;
+    delete win.showOpenFilePicker;
+    delete win.showSaveFilePicker;
+    return window;
+  };
+
+  test('abrir: lee el archivo elegido en un campo de archivo', async () => {
+    const win = plain();
+    const click = vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      Object.defineProperty(this, 'files', { value: [new File(['{"a":2}'], 'c.pulso8')] });
+      this.dispatchEvent(new Event('change'));
+    });
+    const opened = await createWebHost(win).files.open();
+    expect(click).toHaveBeenCalled();
+    expect(opened).toMatchObject({ name: 'c.pulso8', text: '{"a":2}' });
+    expect(opened!.handle).not.toBeNull();
+  });
+
+  test('abrir: detecta que se canceló', async () => {
+    const win = plain();
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      this.dispatchEvent(new Event('cancel'));
+    });
+    expect(await createWebHost(win).files.open()).toBeNull();
+  });
+
+  test('guardar: descarga y devuelve una señal que no es nula', async () => {
+    const win = plain();
+    Object.assign(URL, { createObjectURL: vi.fn(() => 'blob:x'), revokeObjectURL: vi.fn() });
+    let download = '';
+    vi.spyOn(HTMLAnchorElement.prototype, 'click').mockImplementation(function (this: HTMLAnchorElement) {
+      download = this.download;
+    });
+    const token = await createWebHost(win).files.save('t', 'Bosque.pulso8');
+    expect(download).toBe('Bosque.pulso8');
+    expect(token).not.toBeNull();
+    expect(token).not.toBeUndefined();
+    // Volver a guardar con ese token descarga otra vez, sin preguntar.
+    expect(await createWebHost(win).files.save('t', 'Bosque.pulso8', token)).not.toBeNull();
+  });
+});
+
+describe('beforeunload', () => {
+  test('pregunta solo con cambios', () => {
+    let dirty = false;
+    const detach = createWebHost(window).attach({
+      isDirty: () => dirty,
+      requestClose: async () => true,
+      openRequested: () => {},
+      openFailed: () => {},
+    });
+    const event = () => {
+      const e = new Event('beforeunload', { cancelable: true });
+      window.dispatchEvent(e);
+      return e;
+    };
+    expect(event().defaultPrevented).toBe(false);
+    dirty = true;
+    expect(event().defaultPrevented).toBe(true);
+    detach();
+    expect(event().defaultPrevented).toBe(false);
+  });
+});

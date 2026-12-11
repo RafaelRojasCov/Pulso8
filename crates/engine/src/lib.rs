@@ -4,11 +4,18 @@
 pub mod blip;
 pub mod channel;
 pub mod dpcm;
+pub mod engine;
+pub mod macros;
 pub mod mixer;
 pub mod noise;
 pub mod pulse;
+pub mod song;
 pub mod triangle;
 pub mod tuning;
+pub mod voice;
+
+pub use engine::Engine;
+pub use song::{MAX_WORDS, SongError};
 
 const NOTE_SECONDS: f64 = 0.15;
 const ARPEGGIO_HZ: [f64; 3] = [523.25, 659.25, 783.99]; // Do5, Mi5, Sol5

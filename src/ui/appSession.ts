@@ -38,17 +38,21 @@ export const session = createSession({
 export async function startAutosave(): Promise<void> {
   await autosave.restore();
   autosave.start();
-  // Lo que se está escribiendo solo entra en la canción al salir del campo: primero eso, luego el volcado.
-  const flush = () => {
-    commitEdits();
-    void autosave.flush();
-  };
+  const flush = () => void autosave.flush();
+  // Cambiar de pestaña solo vuelca: el campo que se escribe conserva el foco y lo escrito, que al
+  // volver sigue ahí. (Lo escrito sin confirmar no está en la canción hasta que sale del campo.)
   document.addEventListener('visibilitychange', () => document.hidden && flush());
-  window.addEventListener('pagehide', flush);
+  // Al salir de verdad, lo que se está escribiendo solo entra en la canción al salir del campo:
+  // primero eso, luego el volcado.
+  const leave = () => {
+    commitEdits();
+    flush();
+  };
+  window.addEventListener('pagehide', leave);
   // En pagehide el documento ya se destruye y el navegador deja la escritura a medias: recargar
   // o cerrar justo después de editar perdía el cambio. En beforeunload la página sigue viva
   // mientras el navegador decide, y la escritura llega a terminar.
-  window.addEventListener('beforeunload', flush);
+  window.addEventListener('beforeunload', leave);
 }
 
 /** Engancha el cierre de la ventana y los archivos que llegan de fuera. */

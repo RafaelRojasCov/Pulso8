@@ -59,7 +59,7 @@ test('al salir de la página se vuelca el autoguardado ya en beforeunload, que e
   expect(flush).toHaveBeenCalledTimes(1);
 });
 
-test('al salir de la página se confirma antes el campo que se está escribiendo y luego se vuelca', async () => {
+test('al salir de la página (beforeunload y pagehide) se confirma antes el campo que se está escribiendo y luego se vuelca', async () => {
   vi.spyOn(autosave, 'restore').mockResolvedValue('none');
   vi.spyOn(autosave, 'start').mockImplementation(() => {});
   const order: string[] = [];
@@ -68,21 +68,36 @@ test('al salir de la página se confirma antes el campo que se está escribiendo
   document.body.innerHTML = '<input id="f" />';
   const field = document.getElementById('f') as HTMLInputElement;
   field.addEventListener('blur', () => order.push('commit'));
-  for (const fire of [
-    () => window.dispatchEvent(new Event('beforeunload')),
-    () => window.dispatchEvent(new Event('pagehide')),
-    () => {
-      Object.defineProperty(document, 'hidden', { configurable: true, value: true });
-      document.dispatchEvent(new Event('visibilitychange'));
-    },
-  ]) {
+  for (const type of ['beforeunload', 'pagehide']) {
     order.length = 0;
     field.focus();
-    fire();
-    // (startAutosave de la prueba anterior dejó otro grupo de oyentes: puede haber dos volcados.)
-    expect(order[0]).toBe('commit');
-    expect(order.filter((x) => x === 'commit')).toHaveLength(1);
-    expect(order).toContain('flush');
+    window.dispatchEvent(new Event(type));
+    // (startAutosave de pruebas anteriores dejó otros grupos de oyentes: puede haber varios volcados.)
+    expect(order[0], type).toBe('commit');
+    expect(order.filter((x) => x === 'commit'), type).toHaveLength(1);
+    expect(order, type).toContain('flush');
   }
-  Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+});
+
+test('al cambiar de pestaña se vuelca sin quitarle el foco al campo que se está escribiendo', async () => {
+  vi.spyOn(autosave, 'restore').mockResolvedValue('none');
+  vi.spyOn(autosave, 'start').mockImplementation(() => {});
+  const flush = vi.spyOn(autosave, 'flush').mockResolvedValue();
+  await startAutosave();
+  document.body.innerHTML = '<input id="f" />';
+  const field = document.getElementById('f') as HTMLInputElement;
+  const blurred = vi.fn();
+  field.addEventListener('blur', blurred);
+  const before = useStudio.getState();
+  field.focus();
+  try {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: true });
+    document.dispatchEvent(new Event('visibilitychange'));
+    expect(flush).toHaveBeenCalled();
+    expect(blurred).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(field);
+    expect(useStudio.getState().canUndo).toBe(before.canUndo);
+  } finally {
+    Object.defineProperty(document, 'hidden', { configurable: true, value: false });
+  }
 });

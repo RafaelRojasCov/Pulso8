@@ -73,6 +73,8 @@ test.describe('reproducir, pausar, reanudar y parar', () => {
     await expect(play(page)).toBeVisible();
     await expect(stop(page)).toHaveAttribute('aria-disabled', 'true');
     expect(await playheadX(page), 'al parar, el cabezal se oculta').toBeNull();
+    // La sonda guarda unos 43 ms de lo último que sonó: se deja pasar antes de medir.
+    await page.waitForTimeout(150);
     expect(await listen(page, 500), 'parado, en silencio').toBeLessThan(1e-3);
 
     // Y reproducir otra vez empieza por el principio.

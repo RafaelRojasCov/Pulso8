@@ -12,8 +12,10 @@ import type { Instrument, Macro, TrackKind } from './types';
 export const PACK_EXTENSION = 'pulso8pack';
 export const PACK_FORMAT = 'pulso8pack';
 export const PACK_FORMAT_VERSION = 1;
-/** Id reservado: el de los sonidos que trae Pulso8. */
-const RESERVED_IDS = new Set(['pulso8']);
+/** Id del paquete local de sonidos propios (Mis sonidos). Reservado: no se puede instalar. */
+export const USER_PACK_ID = 'mis-sonidos';
+/** Ids reservados: el de los sonidos que trae Pulso8 y el de Mis sonidos. */
+const RESERVED_IDS = new Set(['pulso8', USER_PACK_ID]);
 
 export const PACK_LIMITS = {
   /** Bytes del archivo: de sobra para 64 sonidos y 16 samples del tamaño máximo. */
@@ -75,7 +77,15 @@ export type PackParse = { ok: true; pack: SoundPack } | { ok: false; error: stri
 const E = es.packs.errors;
 
 /** Un fallo con el mensaje ya completo, en español. */
-class Invalid extends Error {}
+class Invalid extends Error {
+  constructor(
+    message: string,
+    /** `name` si el problema es el nombre del sonido (repetido o ya usado por Pulso8). */
+    readonly reason: 'name' | 'other' = 'other',
+  ) {
+    super(message);
+  }
+}
 
 type Raw = Record<string, unknown>;
 
@@ -83,8 +93,8 @@ type Raw = Record<string, unknown>;
 class Checker {
   constructor(private readonly where: (problem: string) => string) {}
 
-  fail(problem: string): never {
-    throw new Invalid(this.where(problem));
+  fail(problem: string, reason: 'name' | 'other' = 'other'): never {
+    throw new Invalid(this.where(problem), reason);
   }
 
   object(value: unknown, field: string): Raw {
@@ -156,9 +166,9 @@ function displayName(raw: unknown): string | null {
 const fold = (name: string) => name.toLocaleLowerCase('es');
 const BUILT_IN_NAMES = new Set(BUILT_IN_PRESETS.map((p) => fold(p.instrument.name)));
 
-function sound(value: unknown, index: number, seen: { ids: Set<string>; names: Set<string> }, samples: Raw): PackSound {
-  const check: Checker = new Checker((problem) => E.inSound(index + 1, displayName(value), problem));
-  const raw = check.object(value, `sounds[${index}]`);
+/** Las reglas de un sonido; `check` dice cómo sale cada problema. No anota el id ni el nombre como usados. */
+function buildSound(check: Checker, value: unknown, field: string, taken: Taken, samples: Raw): PackSound {
+  const raw = check.object(value, field);
   check.fields(raw, '', ['category', 'instrument', 'pitch'], ['group']);
   if (!CATEGORIES.includes(raw.category as PresetCategory)) {
     check.fail(E.category(typeof raw.category === 'string' ? raw.category : JSON.stringify(raw.category)));
@@ -194,15 +204,56 @@ function sound(value: unknown, index: number, seen: { ids: Set<string>; names: S
   }
   const pitch = check.int(raw.pitch, 'pitch', PITCH[kind]);
 
-  if (seen.ids.has(id)) check.fail(E.duplicateId(id));
-  if (seen.names.has(fold(name))) check.fail(E.duplicateName(name));
-  if (BUILT_IN_NAMES.has(fold(name))) check.fail(E.builtInName(name));
-  seen.ids.add(id);
-  seen.names.add(fold(name));
+  if (taken.ids.has(id)) check.fail(E.duplicateId(id));
+  if (taken.names.has(fold(name))) check.fail(E.duplicateName(name), 'name');
+  if (BUILT_IN_NAMES.has(fold(name))) check.fail(E.builtInName(name), 'name');
 
   const result: PackSound = { category, instrument, pitch };
   if (raw.group !== undefined) result.group = check.text(raw.group, 'group', 1, PACK_LIMITS.group);
   return result;
+}
+
+function sound(value: unknown, index: number, seen: { ids: Set<string>; names: Set<string> }, samples: Raw): PackSound {
+  const check = new Checker((problem) => E.inSound(index + 1, displayName(value), problem));
+  const result = buildSound(check, value, `sounds[${index}]`, seen, samples);
+  seen.ids.add(result.instrument.id);
+  seen.names.add(fold(result.instrument.name));
+  return result;
+}
+
+/** Lo que ya está usado: ids y nombres (nombres plegados con `toLocaleLowerCase('es')`). */
+export interface Taken {
+  ids: ReadonlySet<string>;
+  names: ReadonlySet<string>;
+}
+
+export type SoundCheck = { ok: true; sound: PackSound } | { ok: false; error: string; reason: 'name' | 'other' };
+
+/**
+ * Valida un sonido suelto con las mismas reglas que los de un paquete. `samples` son los del
+ * paquete (por nombre); `taken`, lo que ya está usado. No anota nada en `taken`.
+ */
+export function validateSound(value: unknown, samples: Record<string, string>, taken: Taken): SoundCheck {
+  const check = new Checker((problem) => E.soundProblem(displayName(value), problem));
+  try {
+    return { ok: true, sound: buildSound(check, value, 'sound', taken, samples) };
+  } catch (error) {
+    if (error instanceof Invalid) return { ok: false, error: error.message, reason: error.reason };
+    throw error;
+  }
+}
+
+/** Un texto hecho id de paquete o de sonido: minúsculas sin tildes, con guiones; `sonido` si queda vacío. */
+export function slugify(text: string): string {
+  const slug = text
+    .normalize('NFD')
+    .replace(/[\u0300-\u036f]/g, '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-+|-+$/g, '')
+    .slice(0, PACK_LIMITS.id)
+    .replace(/-+$/g, '');
+  return slug === '' ? 'sonido' : slug;
 }
 
 function samplesOf(value: unknown): Record<string, string> {

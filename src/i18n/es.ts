@@ -197,6 +197,83 @@ export const es = {
     applied: (name: string, target: string) => `${name} puesto en ${target}.`,
     wrongTrack: (name: string, list: string) =>
       `${name} no cabe en esta pista. Elige ${list} para usarlo.`,
+    /** Marca de los sonidos que vienen de un paquete instalado. */
+    fromPack: (pack: string) => `Del paquete «${pack}».`,
+  },
+  packs: {
+    /** Lo que lleva el botón de la biblioteca y del diálogo. */
+    install: 'Instalar paquete…',
+    installHint: 'Añade a la biblioteca los sonidos de un archivo .pulso8pack.',
+    manage: 'Paquetes de sonidos',
+    manageHint: 'Mira los paquetes instalados o desinstálalos.',
+    pickerDescription: 'Paquete de sonidos de Pulso8',
+    title: 'Paquetes de sonidos',
+    intro:
+      'Un paquete añade sonidos a la biblioteca. Las canciones guardan una copia de los sonidos que usan: si desinstalas un paquete, tus canciones siguen sonando igual.',
+    empty: 'Aún no hay paquetes instalados. Instala uno con el botón de abajo o arrastra un archivo .pulso8pack a la biblioteca.',
+    list: 'Paquetes instalados',
+    by: (author: string) => `de ${author}`,
+    version: (version: string) => `versión ${version}`,
+    sounds: (n: number) => (n === 1 ? '1 sonido' : `${n} sonidos`),
+    uninstall: 'Desinstalar',
+    uninstallLabel: (name: string) => `Desinstalar ${name}`,
+    confirmUninstall: (name: string) =>
+      `¿Desinstalar «${name}»? Sus sonidos saldrán de la biblioteca; tus canciones no cambian.`,
+    confirm: 'Sí, desinstalar',
+    cancel: 'Cancelar',
+    close: 'Cerrar',
+    dropHere: 'Suelta para instalar el paquete',
+    installed: (name: string, version: string, sounds: string) =>
+      `Paquete «${name}» ${version} instalado: ${sounds} en la biblioteca.`,
+    updated: (name: string, from: string, to: string, sounds: string) =>
+      `Paquete «${name}» actualizado de la versión ${from} a la ${to}: ${sounds} en la biblioteca.`,
+    reinstalled: (name: string, version: string) => `El paquete «${name}» ${version} ya estaba instalado; se ha vuelto a instalar.`,
+    uninstalled: (name: string) => `Paquete «${name}» desinstalado. Tus canciones no cambian.`,
+    notStored:
+      'No se pudo guardar en este equipo: el paquete solo estará hasta que cierres Pulso8.',
+    notAPackFile: (name: string) => `«${name}» no es un paquete de sonidos: tiene que terminar en .pulso8pack.`,
+    readFailed: (name: string, reason: string) => `No se pudo leer «${name}»: ${reason}.`,
+    invalid: (name: string, reason: string) => `No se instaló «${name}». ${reason}`,
+    /** Por qué un paquete no es válido. Cada frase termina en punto. */
+    errors: {
+      tooBig: (kb: number, max: number) => `El archivo pesa ${kb} KB y un paquete puede pesar como mucho ${max} KB.`,
+      notJson: 'El archivo no es JSON válido.',
+      notPack: 'No es un paquete de sonidos de Pulso8: falta "format": "pulso8pack".',
+      newer: (version: number) =>
+        `Usa la versión ${version} del formato, más nueva que la que entiende esta versión de Pulso8. Actualiza Pulso8 para instalarlo.`,
+      reservedId: (id: string) => `El id «${id}» está reservado para los sonidos que trae Pulso8.`,
+      /** Dónde está el problema. */
+      inPack: (problem: string) => `El paquete: ${problem}.`,
+      inSound: (n: number, name: string | null, problem: string) =>
+        `El sonido ${n}${name ? ` («${name}»)` : ''}: ${problem}.`,
+      inSample: (key: string, problem: string) => `El sample «${key}»: ${problem}.`,
+      missing: (field: string) => `falta «${field}»`,
+      unknown: (field: string) => `«${field}» no es parte del formato (¿está bien escrito?)`,
+      notObject: (field: string) => `«${field}» debe ser un objeto { … }`,
+      notList: (field: string) => `«${field}» debe ser una lista [ … ]`,
+      listSize: (field: string, min: number, max: number) => `«${field}» debe tener entre ${min} y ${max} elementos`,
+      notText: (field: string) => `«${field}» debe ser un texto entre comillas`,
+      textSize: (field: string, min: number, max: number) =>
+        min > 0 ? `«${field}» debe tener entre ${min} y ${max} caracteres` : `«${field}» puede tener como mucho ${max} caracteres`,
+      notInt: (field: string) => `«${field}» debe ser un número entero`,
+      range: (field: string, value: number, min: number, max: number) =>
+        min === max ? `«${field}» vale ${value} y solo puede valer ${min}` : `«${field}» vale ${value} y debe estar entre ${min} y ${max}`,
+      slug: (field: string) => `«${field}» solo admite minúsculas sin tildes, números y guiones, como «mi-paquete»`,
+      version: (field: string) => `«${field}» debe ser una versión como «1.0» o «1.2.3»`,
+      category: (value: string) =>
+        `la categoría «${value}» no existe; usa melodias, bajos, arpegios, bateria o efectos`,
+      kind: (value: string) => `el tipo «${value}» no existe; usa pulse, triangle, noise o dpcm`,
+      duplicateId: (id: string) => `hay otro sonido con el id «${id}»`,
+      duplicateName: (name: string) => `hay otro sonido que se llama «${name}»`,
+      builtInName: (name: string) => `«${name}» ya es el nombre de un sonido de Pulso8; elige otro`,
+      needsSample: 'un sonido dpcm necesita «instrument.sampleId» con el nombre de uno de los samples del paquete',
+      noSample: 'solo los sonidos dpcm usan samples: quita «instrument.sampleId»',
+      unknownSample: (id: string) => `usa el sample «${id}», que no está en «samples»`,
+      base64: 'no está en base64 válido',
+      sampleSize: (bytes: number, max: number) => `tiene ${bytes} bytes y un sample DPCM tiene entre 1 y ${max}`,
+      tooManySamples: (max: number) => `«samples» puede tener como mucho ${max} samples`,
+      unusedSample: 'ningún sonido lo usa: quítalo para que el paquete pese menos',
+    },
   },
   patterns: {
     area: 'Patrón',

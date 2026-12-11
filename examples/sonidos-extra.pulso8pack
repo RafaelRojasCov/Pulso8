@@ -1,0 +1,234 @@
+{
+  "$schema": "../docs/paquetes-de-sonidos.schema.json",
+  "format": "pulso8pack",
+  "formatVersion": 1,
+  "id": "sonidos-extra",
+  "name": "Sonidos extra",
+  "version": "1.0",
+  "author": "Pulso8",
+  "description": "Un paquete de ejemplo: una campanilla, un bajo, un acorde, dos golpes de batería (uno con sample) y un efecto.",
+  "sounds": [
+    {
+      "category": "melodias",
+      "instrument": {
+        "id": "campanilla",
+        "name": "Campanilla",
+        "kind": "pulse",
+        "volume": {
+          "values": [
+            15,
+            12,
+            10,
+            8,
+            7,
+            6,
+            5,
+            4,
+            3,
+            3,
+            2,
+            2,
+            1,
+            1,
+            0
+          ],
+          "loop": 14,
+          "release": -1
+        },
+        "arpeggio": {
+          "values": [
+            12,
+            0
+          ]
+        },
+        "timbre": {
+          "values": [
+            0
+          ]
+        }
+      },
+      "pitch": 84
+    },
+    {
+      "category": "bajos",
+      "instrument": {
+        "id": "bajo-sintetico",
+        "name": "Bajo sintético",
+        "kind": "pulse",
+        "volume": {
+          "values": [
+            15,
+            14,
+            13,
+            12,
+            12,
+            8,
+            4,
+            0
+          ],
+          "loop": 4,
+          "release": 5
+        },
+        "pitch": {
+          "values": [
+            -24,
+            -12,
+            -4,
+            0
+          ]
+        },
+        "timbre": {
+          "values": [
+            1
+          ]
+        }
+      },
+      "pitch": 36
+    },
+    {
+      "category": "arpegios",
+      "instrument": {
+        "id": "acorde-suspendido",
+        "name": "Acorde suspendido",
+        "kind": "pulse",
+        "volume": {
+          "values": [
+            13,
+            13,
+            12,
+            12,
+            8,
+            4,
+            0
+          ],
+          "loop": 3,
+          "release": 4
+        },
+        "arpeggio": {
+          "values": [
+            0,
+            5,
+            7
+          ],
+          "loop": 0
+        },
+        "timbre": {
+          "values": [
+            2
+          ]
+        }
+      },
+      "pitch": 60
+    },
+    {
+      "category": "bateria",
+      "group": "percusion",
+      "instrument": {
+        "id": "bongo",
+        "name": "Bongó",
+        "kind": "dpcm",
+        "volume": {
+          "values": [
+            15
+          ]
+        },
+        "sampleId": "bongo"
+      },
+      "pitch": 15
+    },
+    {
+      "category": "bateria",
+      "group": "cajas",
+      "instrument": {
+        "id": "escobilla",
+        "name": "Escobilla",
+        "kind": "noise",
+        "volume": {
+          "values": [
+            4,
+            7,
+            9,
+            10,
+            9,
+            8,
+            6,
+            5,
+            4,
+            3,
+            2,
+            1,
+            0
+          ]
+        }
+      },
+      "pitch": 3
+    },
+    {
+      "category": "efectos",
+      "instrument": {
+        "id": "vida-extra",
+        "name": "Vida extra",
+        "kind": "pulse",
+        "volume": {
+          "values": [
+            15,
+            15,
+            15,
+            14,
+            14,
+            14,
+            13,
+            13,
+            13,
+            12,
+            12,
+            12,
+            11,
+            11,
+            11,
+            10,
+            10,
+            10,
+            8,
+            6,
+            4,
+            2,
+            0
+          ]
+        },
+        "arpeggio": {
+          "values": [
+            0,
+            0,
+            0,
+            4,
+            4,
+            4,
+            7,
+            7,
+            7,
+            12,
+            12,
+            12,
+            16,
+            16,
+            16,
+            19,
+            19,
+            19,
+            24
+          ]
+        },
+        "timbre": {
+          "values": [
+            2
+          ]
+        }
+      },
+      "pitch": 72
+    }
+  ],
+  "samples": {
+    "bongo": "/////w8AAH/t//9/AAAAAMD//////wAAAAAA/////3cFAAAAXFX///8fACUCAAD+/9/+/x8AAAACAPX////XvRUAAADYkur///8DSZUAAAD8f1v7//8FAAAlAYDY//9/tfutCAAAUFUi7f//f5HUKgEAALrvWnX//y8BEKlEAEDt/7/Vdn9XBACAqhKR2v//r5RaawIAALVtq6r7/19FkKRKEADS/r6rtfd3FQJAUiURUd3/31Za26oIAJBqq0q1+/9tkqRUJQIgqt3bam2/b5MgSEolIaR2/96q1ratCBBIVVUp1b7/tkqqqkoECKm2a1Vr33dLIpJSJSEkbe9dq9ZuW0kgJFWVklR7v9cqVa0qCYKkWquV1u67rSRJVSoRItV222rVbrdKQiRVqiSp2r3bqqrWqiJCpKpWlart3a0qqVRVEiGptq1VrW23VRJJqUpJUlp321pVra1SRKRUVVWqtt1tVaq0KiUSqaq1alXrtq2SlFKVUpLU2rZVrdpaVZIkpaoqpVq7ba1UVatSIklVraqq1m5rlVKqKqUkqVpbq1a1tVZJSipVlVJVbdtqlVW1SkmSqqqqqmrb2qpUqapKSVJVa7WqWmurKimVqkqlVK2t1aqqViulJFVVVaqqtbVVVaqqqpSkqmpVVau2VkulUlWlUiqt1lpV1WpVlVIqVVWVqlZbq6qqqqpKSqVaVVXVaq1VpUpVVSmlqlaralW1VlUqpaqqVKlardWqqqqqKqVSVVVVVa3WqqqqVFWVUqVWraqqVatVqlSpqipVWbVaVVWtqqpUKlVVVVVVq1VVVVVVqVSqqqqqqlrVqkqVqipVqVKtqqqqqlVVKlWqqlJVaVVVVVVVlapSqaqqUlVVVVVVlaoqValKVVVVVVVVVapKVaWqSlVVVVVVqqqqVJWqqqpUVVVVVaqqqlRVpaqqqqpUVVVVlaqqqipVVVVVVVWpqqqqqqoqVVVVVVVVVVVVVVVVVVVVVVU="
+  }
+}

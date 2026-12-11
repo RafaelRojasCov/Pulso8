@@ -2,7 +2,7 @@ import { create } from 'zustand';
 import type { UnsavedChoice } from '../song/session';
 
 interface FileUiState {
-  /** Aviso sobre archivos o autoguardado; null = ninguno. */
+  /** Aviso sobre archivos, autoguardado o límites de la canción; null = ninguno. */
   message: string | null;
   /** La pregunta «¿Guardar los cambios?» abierta, con el nombre de la canción. */
   unsaved: { title: string; resolve: (choice: UnsavedChoice) => void } | null;

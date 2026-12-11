@@ -22,7 +22,8 @@ const SCALE_KINDS: readonly ScaleKind[] = [
 ];
 const TRACK_KINDS: readonly TrackKind[] = ['pulse', 'pulse', 'triangle', 'noise', 'dpcm'];
 const MAX_STEPS = 32;
-const MAX_NOTES = 8192;
+/** Notas por patrón: las mismas que el motor acepta en una canción compilada (`MAX_NOTES` en song.rs). */
+export const MAX_NOTES_PER_PATTERN = 8192;
 export const MAX_PATTERNS = 128;
 export const MAX_KIT = 8;
 
@@ -139,7 +140,7 @@ function patterns(value: unknown, song: Track[]): Pattern[] {
   return list(value, 1, MAX_PATTERNS).map((item) => {
     const raw = record(item);
     const noteIds = new Set<string>();
-    const notes: Note[] = list(raw.notes, 0, MAX_NOTES).map((n) => {
+    const notes: Note[] = list(raw.notes, 0, MAX_NOTES_PER_PATTERN).map((n) => {
       const note = record(n);
       const trackId = text(note.trackId);
       if (!kinds.has(trackId)) fail();

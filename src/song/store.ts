@@ -2,6 +2,7 @@ import { produce } from 'immer';
 import { create } from 'zustand';
 import { demoSong } from './demo';
 import { createSong } from './factory';
+import { MAX_NOTES_PER_PATTERN } from './file';
 import type { Song } from './types';
 
 export const MAX_HISTORY = 200;
@@ -56,7 +57,20 @@ function keepSelection(song: Song, trackId: string, patternId: string, hit: numb
   };
 }
 
-export function createStudioStore(initial: Song = createSong()) {
+/** Por qué el almacén no hizo una edición. */
+export type Refusal = 'tooManyNotes';
+
+export interface StudioHooks {
+  /** Una edición no se hizo porque la canción ya no se podría abrir ni tocar. */
+  onRefused?: (reason: Refusal) => void;
+}
+
+/** ¿Cabe la canción en lo que el archivo y el motor aceptan? */
+function refusalOf(song: Song): Refusal | null {
+  return song.patterns.some((p) => p.notes.length > MAX_NOTES_PER_PATTERN) ? 'tooManyNotes' : null;
+}
+
+export function createStudioStore(initial: Song = createSong(), hooks: StudioHooks = {}) {
   const internals: Internals = { past: [], future: [], saved: initial, gestureBase: null };
 
   return create<StudioState>()((set, get) => {
@@ -85,6 +99,12 @@ export function createStudioStore(initial: Song = createSong()) {
         const current = get().song;
         const next = produce(current, recipe);
         if (next === current) return;
+        // Lo que no se podría volver a abrir no entra: así todo lo que se guarda se puede abrir.
+        const refusal = refusalOf(next);
+        if (refusal) {
+          hooks.onRefused?.(refusal);
+          return;
+        }
         if (internals.gestureBase === null) {
           internals.past.push(current);
           if (internals.past.length > MAX_HISTORY) internals.past.shift();
@@ -154,4 +174,5 @@ export function createStudioStore(initial: Song = createSong()) {
 }
 
 /** Al abrir la aplicación por primera vez: «Bosque», sin cambios pendientes. */
-export const useStudio = createStudioStore(demoSong());
+export const studioHooks: StudioHooks = {};
+export const useStudio = createStudioStore(demoSong(), studioHooks);

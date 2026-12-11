@@ -4,7 +4,8 @@ import type { FilePort, Host } from '../platform/files';
 import { loadHost } from '../platform';
 import { createAutosave } from '../song/autosave';
 import { createSession } from '../song/session';
-import { useStudio } from '../song/store';
+import { MAX_NOTES_PER_PATTERN } from '../song/file';
+import { studioHooks, useStudio } from '../song/store';
 import { commitEdits } from './commitEdits';
 import { fileUi } from './fileUi';
 
@@ -17,6 +18,9 @@ export const files: FilePort = {
   save: async (text, name, handle) => (await host()).files.save(text, name, handle),
   saveBinary: async (bytes, name) => (await host()).files.saveBinary(bytes, name),
 };
+
+// Una edición que pasaría del límite de notas no se hace: se dice por qué.
+studioHooks.onRefused = () => fileUi.notify(es.roll.tooManyNotes(MAX_NOTES_PER_PATTERN.toLocaleString('es-ES')));
 
 export const autosave = createAutosave({
   studio: useStudio,

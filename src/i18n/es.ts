@@ -245,6 +245,8 @@ export const es = {
     cutTitle: 'Se corta',
     cutByNote: 'Otra nota empieza antes de que esta acabe, y en cada pista suena una sola.',
     cutByEnd: 'El patrón acaba antes que la nota.',
+    tooManyNotes: (max: string) =>
+      `Este patrón ya tiene ${max} notas, el máximo. Borra alguna o sigue en otro patrón.`,
     velocity: 'Fuerza',
     velocityHint: 'Arrastra una barra hacia arriba o hacia abajo: más alta, suena más fuerte.',
     noVelocity: {

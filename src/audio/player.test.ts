@@ -13,6 +13,7 @@ interface Fakes {
 
 class FakeContext implements ContextLike {
   state = 'suspended';
+  sampleRate = 44_100;
   destination = {};
   onstatechange: (() => void) | null = null;
   resumes = 0;
@@ -122,6 +123,33 @@ describe('Player', () => {
     player.close();
   });
 
+  test('pausa, reanudar y parar se envían en orden, y los fotogramas dicen si está en pausa', async () => {
+    const fakes = setup();
+    const player = new Player(fakes.deps);
+    expect(player.sampleRate).toBeNull();
+    player.play(0);
+    player.pause();
+    player.resume();
+    player.stop();
+    const frames: { tick: number; playing: boolean; paused: boolean }[] = [];
+    player.onFrame((frame) => frames.push(frame));
+    const started = player.start();
+    fakes.finishLoading();
+    await started;
+    expect(fakes.sent().map((m) => m.type)).toEqual(['play', 'pause', 'resume', 'stop']);
+    expect(player.sampleRate).toBe(44_100);
+    const emit = (data: unknown) => fakes.nodes[0]!.port.onmessage?.({ data });
+    const scopes = () => new Float32Array(5 * 256);
+    emit({ type: 'frame', tick: 48, playing: false, paused: true, scopes: scopes() });
+    emit({ type: 'frame', tick: 49, playing: true, scopes: scopes() });
+    expect(frames.map(({ tick, playing, paused }) => ({ tick, playing, paused }))).toEqual([
+      { tick: 48, playing: false, paused: true },
+      { tick: 49, playing: true, paused: false },
+    ]);
+    player.close();
+    expect(player.sampleRate).toBeNull();
+  });
+
   test('start es idempotente, también si se llama a la vez', async () => {
     const fakes = setup();
     const player = new Player(fakes.deps);
@@ -144,6 +172,8 @@ describe('Player', () => {
     expect(() => {
       none.load(Int32Array.of(1));
       none.play();
+      none.pause();
+      none.resume();
       none.stop();
       none.preview(0, 0, 60);
       none.previewOff();

@@ -4,19 +4,67 @@ import { es } from '../i18n/es';
 import { compilePattern, type Compiled } from '../song/compile';
 import { type StudioState, useStudio } from '../song/store';
 import type { Instrument, Song } from '../song/types';
-import { isDrumKind } from '../song/types';
+import { isDrumKind, patternTicks, TICKS_PER_BEAT } from '../song/types';
 import { Player, type PlayerFrame } from './player';
 
 /** Lo que se usa de `Player`; permite probar sin audio. */
 export type PlayerLike = Pick<
   Player,
-  'start' | 'load' | 'play' | 'stop' | 'preview' | 'previewOff' | 'onFrame' | 'onError' | 'close'
+  | 'start'
+  | 'load'
+  | 'play'
+  | 'pause'
+  | 'resume'
+  | 'stop'
+  | 'preview'
+  | 'previewOff'
+  | 'onFrame'
+  | 'onError'
+  | 'close'
+  | 'sampleRate'
 >;
 
 export interface PlaybackState {
+  /** Suena y avanza. */
   playing: boolean;
+  /** En pausa: quieto donde estaba, sin sonido. Nunca a la vez que `playing`. */
+  paused: boolean;
   loop: boolean;
   error: string | null;
+}
+
+export type TransportStatus = 'stopped' | 'playing' | 'paused';
+
+/**
+ * Dónde está la reproducción. Pensado para un reloj en pantalla: léelo con `playback.position()`
+ * (o con `playback.positionAt(frame.tick)` dentro de `onFrame`).
+ */
+export interface TransportPosition {
+  status: TransportStatus;
+  /**
+   * Posición dentro del patrón en ticks (96 por negra, decimales incluidos), la de la próxima
+   * muestra que se va a generar. En pausa se queda quieta; tras parar es 0.
+   */
+  tick: number;
+  /** `tick` en segundos, al tempo de la canción cargada (no depende de la frecuencia de muestreo). */
+  seconds: number;
+  /** `tick` en muestras: `round(seconds * sampleRate)`. null mientras el motor no está listo. */
+  samples: number | null;
+  /** Frecuencia del motor en Hz (la del dispositivo de audio), o null mientras no está listo. */
+  sampleRate: number | null;
+  /** Lo que dura el patrón, en ticks y en segundos (lo que tarda en dar una vuelta). */
+  durationTicks: number;
+  durationSeconds: number;
+  /**
+   * ¿Es ya la del motor? Es false solo en los ≲ 17 ms entre pulsar Reproducir, Pausa o Reanudar y
+   * el primer fotograma que lo confirma: en ese instante `tick` es el último conocido.
+   */
+  settled: boolean;
+}
+
+/** Segundos que dura `ticks` al tempo `bpm` (96 ticks por negra). */
+export function ticksToSeconds(ticks: number, bpm: number): number {
+  return (ticks * 60) / (bpm * TICKS_PER_BEAT);
 }
 
 export interface PlaybackDeps {
@@ -38,7 +86,12 @@ function sameWords(a: Int32Array, b: Int32Array): boolean {
 }
 
 export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDeps) {
-  const store = createStore<PlaybackState>()(() => ({ playing: false, loop: true, error: null }));
+  const store = createStore<PlaybackState>()(() => ({
+    playing: false,
+    paused: false,
+    loop: true,
+    error: null,
+  }));
   const frameListeners = new Set<(frame: PlayerFrame) => void>();
   let audition: Instrument | undefined;
   let inputs: Inputs | null = null;
@@ -46,6 +99,10 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
   let loaded: Compiled | null = null;
   /** El motor ya confirmó que suena; hasta entonces sus cuadros son de antes de reproducir. */
   let confirmed = false;
+  /** Última posición que dio el motor (o 0 tras parar). */
+  let lastTick = 0;
+  /** Patrón de la última sincronización: cambiar de patrón en pausa vuelve al principio. */
+  let lastPatternId = studio.getState().selectedPatternId;
   /** Un fallo cortó la reproducción: al reintentar se retoma. */
   let interrupted = false;
   let player = connect();
@@ -53,8 +110,25 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
   function connect(): PlayerLike {
     const next = createPlayer();
     next.onFrame((frame) => {
-      if (frame.playing) confirmed = true;
-      else if (confirmed && store.getState().playing) store.setState({ playing: false });
+      const state = store.getState();
+      if (state.paused) {
+        // Los cuadros de antes de pausar (playing) son viejos: solo vale el que dice «en pausa».
+        if (frame.paused) {
+          confirmed = true;
+          lastTick = frame.tick;
+        }
+      } else if (state.playing) {
+        if (frame.playing) {
+          confirmed = true;
+          lastTick = frame.tick;
+        } else if (confirmed) {
+          // Sin repetir, llegó al final: el motor ya volvió al principio.
+          lastTick = frame.tick;
+          store.setState({ playing: false });
+        }
+      } else if (!frame.playing && !frame.paused) {
+        lastTick = frame.tick;
+      }
       for (const listener of [...frameListeners]) listener(frame);
     });
     next.onError((message) => {
@@ -66,10 +140,13 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
         loaded = null;
         return;
       }
-      if (!store.getState().playing) return;
-      interrupted = true;
+      const { playing, paused } = store.getState();
+      if (!playing && !paused) return;
+      // Pausado, retomar sería empezar de cero: no hay nada que retomar.
+      interrupted = playing;
       next.stop();
-      store.setState({ playing: false });
+      lastTick = 0;
+      store.setState({ playing: false, paused: false });
     });
     return next;
   }
@@ -103,28 +180,96 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
     confirmed = false;
     interrupted = false;
     player.play(0);
-    store.setState({ playing: true, error: null });
+    store.setState({ playing: true, paused: false, error: null });
+  }
+
+  /** Se queda donde está, sin sonido. */
+  function pause(): void {
+    if (!store.getState().playing) return;
+    confirmed = false;
+    player.pause();
+    store.setState({ playing: false, paused: true });
+  }
+
+  /** Sigue desde donde se pausó, con lo editado entretanto. */
+  function resume(): void {
+    if (!store.getState().paused) return;
+    start();
+    confirmed = false;
+    interrupted = false;
+    sync();
+    player.resume();
+    store.setState({ playing: true, paused: false, error: null });
   }
 
   function stop(): void {
     interrupted = false;
     player.stop();
-    store.setState({ playing: false });
+    // El motor vuelve al principio al parar: no hace falta esperar a su cuadro.
+    lastTick = 0;
+    confirmed = true;
+    store.setState({ playing: false, paused: false });
   }
 
-  const unsubscribe = studio.subscribe(() => void sync());
+  function positionAt(tick: number): TransportPosition {
+    const { playing, paused } = store.getState();
+    // Lo cargado en el motor; si no se sabe (un fallo lo olvidó), lo de la canción abierta.
+    const song = inputs?.song ?? studio.getState().song;
+    const patternId = inputs?.patternId ?? studio.getState().selectedPatternId;
+    const pattern = song.patterns.find((p) => p.id === patternId);
+    const durationTicks = pattern ? patternTicks(pattern, song.beatsPerBar) : 0;
+    const seconds = ticksToSeconds(tick, song.bpm);
+    const sampleRate = player.sampleRate;
+    return {
+      status: playing ? 'playing' : paused ? 'paused' : 'stopped',
+      tick,
+      seconds,
+      samples: sampleRate === null ? null : Math.round(seconds * sampleRate),
+      sampleRate,
+      durationTicks,
+      durationSeconds: ticksToSeconds(durationTicks, song.bpm),
+      settled: (!playing && !paused) || confirmed,
+    };
+  }
+
+  const unsubscribe = studio.subscribe(() => {
+    // Otro patrón es otro tiempo: en pausa, se vuelve al principio.
+    const { selectedPatternId } = studio.getState();
+    if (selectedPatternId !== lastPatternId) {
+      lastPatternId = selectedPatternId;
+      if (store.getState().paused) stop();
+    }
+    sync();
+  });
   sync();
 
   return {
     store,
 
-    /** Reproduce desde el principio o, si ya suena, para. */
+    /** Reproduce desde el principio; si suena, pausa; si está en pausa, sigue. */
     toggle(): void {
-      if (store.getState().playing) stop();
+      const { playing, paused } = store.getState();
+      if (playing) pause();
+      else if (paused) resume();
       else play();
     },
 
+    pause,
+    resume,
+
+    /** Para y vuelve al principio del patrón; también desde la pausa. */
     stop,
+
+    /**
+     * Dónde está la reproducción ahora (ver `TransportPosition`). Barato: se puede llamar en cada
+     * cuadro. Dentro de `onFrame`, mejor `positionAt(frame.tick)`, que usa el tick del cuadro.
+     */
+    position(): TransportPosition {
+      return positionAt(lastTick);
+    },
+
+    /** Lo mismo que `position()` para un tick dado, con el estado y el tempo de ahora. */
+    positionAt,
 
     setLoop(on: boolean): void {
       store.setState({ loop: on });

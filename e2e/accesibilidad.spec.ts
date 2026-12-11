@@ -133,11 +133,13 @@ test.describe('accesibilidad', () => {
     await expect(cell(page, 'Bombo', 1, 1)).toHaveAccessibleName(/, activado(,|$)/);
     // Un patrón de 4 compases se queda con un solo compás de notas: no importa, es un loop corto.
 
-    // Espacio reproduce y para, también con el foco en un paso.
+    // Espacio reproduce y pausa, y Mayús + Espacio para; también con el foco en un paso.
     await page.keyboard.press('Space');
-    await expect(page.getByRole('button', { name: 'Detener' })).toBeVisible();
+    await expect(page.getByRole('button', { name: 'Pausar' })).toBeVisible();
     expect(await listen(page, 1500), 'suena').toBeGreaterThan(0.02);
     await page.keyboard.press('Space');
+    await expect(page.getByRole('button', { name: 'Reanudar' })).toBeVisible();
+    await page.keyboard.press('Shift+Space');
     await expect(page.getByRole('button', { name: 'Reproducir' })).toBeVisible();
 
     // Deshacer con el teclado.

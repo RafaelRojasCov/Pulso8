@@ -1,0 +1,219 @@
+import { expect, type Page } from '@playwright/test';
+import { download, listen, openApp, playheadX, test } from './support';
+
+/**
+ * Reproducir, pausar, reanudar y parar con el navegador de verdad: el cabezal y la salida de audio
+ * (la sonda mide lo que llega al destino) dicen si hace lo que promete el botón.
+ */
+
+const SOUND = 0.02;
+const play = (page: Page) => page.getByRole('button', { name: 'Reproducir' });
+const pause = (page: Page) => page.getByRole('button', { name: 'Pausar' });
+const resume = (page: Page) => page.getByRole('button', { name: 'Reanudar' });
+const stop = (page: Page) => page.getByRole('button', { name: 'Detener' });
+
+/** Espera a que el cabezal haya recorrido al menos `px` y devuelve dónde está. */
+async function afterMoving(page: Page, px = 30): Promise<number> {
+  await expect.poll(() => playheadX(page), { message: 'el cabezal aparece' }).not.toBeNull();
+  const from = (await playheadX(page))!;
+  await expect.poll(async () => ((await playheadX(page)) ?? from) - from, { message: 'el cabezal avanza' }).toBeGreaterThan(px);
+  return (await playheadX(page))!;
+}
+
+/** Espera a que el cabezal deje de moverse (dos lecturas separadas coinciden) y devuelve dónde se paró. */
+async function settled(page: Page): Promise<number> {
+  let last = -1;
+  await expect
+    .poll(
+      async () => {
+        const x = await playheadX(page);
+        const same = x !== null && x === last;
+        last = x ?? -1;
+        return same;
+      },
+      { message: 'el cabezal se queda quieto', intervals: [120] },
+    )
+    .toBe(true);
+  return last;
+}
+
+test.describe('reproducir, pausar, reanudar y parar', () => {
+  test('el recorrido: el cabezal se queda donde estaba, sigue desde ahí y para volviendo al principio', async ({ page }) => {
+    await openApp(page);
+    await expect(stop(page)).toHaveAttribute('aria-disabled', 'true');
+
+    // Reproducir.
+    await play(page).click();
+    await expect(pause(page)).toBeVisible();
+    await expect(stop(page)).not.toHaveAttribute('aria-disabled');
+    await afterMoving(page);
+    expect(await listen(page, 800), 'suena').toBeGreaterThan(SOUND);
+
+    // Pausar: el cabezal queda quieto, visible, y no suena nada.
+    await pause(page).click();
+    await expect(resume(page)).toBeVisible();
+    const paused = await settled(page);
+    expect(paused).toBeGreaterThan(30);
+    await page.waitForTimeout(600);
+    expect(await playheadX(page), 'el cabezal no se mueve en pausa').toBe(paused);
+    expect(await listen(page, 600), 'en pausa no queda ninguna nota sonando').toBeLessThan(1e-3);
+    await expect(stop(page)).not.toHaveAttribute('aria-disabled');
+
+    // Reanudar: sigue desde ese punto (no desde 0) y suena.
+    await resume(page).click();
+    await expect(pause(page)).toBeVisible();
+    await expect.poll(async () => ((await playheadX(page)) ?? -1) > paused, { message: 'avanza desde donde estaba' }).toBe(true);
+    const first = (await playheadX(page))!;
+    expect(first, 'no vuelve al principio').toBeGreaterThanOrEqual(paused);
+    expect(first - paused, 'sigue desde ese punto, no desde otro').toBeLessThan(120);
+    expect(await listen(page, 800), 'suena otra vez').toBeGreaterThan(SOUND);
+
+    // Detener: se oculta el cabezal, vuelve el botón de reproducir y Detener se deshabilita.
+    await stop(page).click();
+    await expect(play(page)).toBeVisible();
+    await expect(stop(page)).toHaveAttribute('aria-disabled', 'true');
+    expect(await playheadX(page), 'al parar, el cabezal se oculta').toBeNull();
+    // La sonda guarda unos 43 ms de lo último que sonó: se deja pasar antes de medir.
+    await page.waitForTimeout(150);
+    expect(await listen(page, 500), 'parado, en silencio').toBeLessThan(1e-3);
+
+    // Y reproducir otra vez empieza por el principio.
+    await play(page).click();
+    await expect.poll(() => playheadX(page)).not.toBeNull();
+    expect((await playheadX(page))!, 'empieza de cero').toBeLessThan(paused);
+    await stop(page).click();
+  });
+
+  test('Detener también funciona desde la pausa', async ({ page }) => {
+    await openApp(page);
+    await play(page).click();
+    await afterMoving(page);
+    await pause(page).click();
+    await settled(page);
+    await stop(page).click();
+    await expect(play(page)).toBeVisible();
+    expect(await playheadX(page)).toBeNull();
+    await expect(stop(page)).toHaveAttribute('aria-disabled', 'true');
+    await play(page).click();
+    await expect.poll(() => playheadX(page)).not.toBeNull();
+    expect((await playheadX(page))!).toBeLessThan(60);
+    await stop(page).click();
+  });
+
+  test('atajos: Espacio reproduce, pausa y reanuda; Mayús + Espacio para', async ({ page }) => {
+    await openApp(page);
+    await page.keyboard.press('Space');
+    await expect(pause(page)).toBeVisible();
+    await afterMoving(page);
+    await page.keyboard.press('Space');
+    await expect(resume(page)).toBeVisible();
+    const paused = await settled(page);
+    await page.keyboard.press('Space');
+    await expect(pause(page)).toBeVisible();
+    await expect.poll(async () => ((await playheadX(page)) ?? -1) > paused).toBe(true);
+    await page.keyboard.press('Shift+Space');
+    await expect(play(page)).toBeVisible();
+    expect(await playheadX(page)).toBeNull();
+    // Parado y al principio, Mayús + Espacio no hace nada.
+    await page.keyboard.press('Shift+Space');
+    await expect(play(page)).toBeVisible();
+  });
+
+  test('el nombre de Detener lleva su atajo y los botones se alcanzan con el teclado', async ({ page }) => {
+    await openApp(page);
+    await expect(page.getByRole('button', { name: /^Detener \((Mayús \+ Espacio|⇧ Espacio)\)$/ })).toBeVisible();
+    await expect(stop(page)).toHaveAttribute('aria-keyshortcuts', 'Shift+Space');
+    await expect(play(page)).toHaveAttribute('aria-keyshortcuts', 'Space');
+    // Deshabilitado sigue recibiendo el foco, para poder leer por qué no actúa.
+    await stop(page).focus();
+    await expect(stop(page)).toBeFocused();
+  });
+
+  test('cambiar de patrón en pausa vuelve al principio del patrón nuevo', async ({ page }) => {
+    await openApp(page);
+    await play(page).click();
+    await afterMoving(page);
+    await pause(page).click();
+    await settled(page);
+    await page.getByRole('button', { name: 'Añadir patrón' }).click();
+    await expect(page.getByRole('tab', { name: 'Patrón 1' })).toHaveAttribute('aria-selected', 'true');
+    await expect(play(page)).toBeVisible();
+    expect(await playheadX(page)).toBeNull();
+    await expect(stop(page)).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('lo editado en pausa suena al reanudar, y el botón de repetir se puede cambiar', async ({ page }) => {
+    await openApp(page);
+    await page.getByRole('button', { name: 'Añadir patrón' }).click();
+    await play(page).click();
+    await afterMoving(page, 5);
+    await pause(page).click();
+    const paused = await settled(page);
+    // Una nota de melodía nueva, en pausa: no mueve el cabezal ni reanuda.
+    await page.getByRole('group', { name: 'Pasos de Melodía' }).getByRole('button', { name: /^Melodía, compás 1, paso 16, / }).click();
+    await page.getByRole('button', { name: 'Repetir' }).click();
+    await expect(page.getByRole('button', { name: 'Repetir' })).toHaveAttribute('aria-pressed', 'false');
+    await expect(resume(page)).toBeVisible();
+    expect(await playheadX(page)).toBe(paused);
+    await page.getByRole('button', { name: 'Repetir' }).click();
+    await resume(page).click();
+    await expect.poll(async () => ((await playheadX(page)) ?? -1) > paused).toBe(true);
+    await stop(page).click();
+  });
+
+  test('exportar en pausa no cambia ni la pausa ni la posición', async ({ page }) => {
+    await openApp(page);
+    await play(page).click();
+    await afterMoving(page);
+    await pause(page).click();
+    const paused = await settled(page);
+    await page.getByRole('button', { name: 'Exportar' }).click();
+    const dialog = page.getByRole('dialog', { name: 'Exportar el loop en WAV' });
+    await expect(dialog).toBeVisible();
+    const result = await download(page, async () => {
+      await dialog.getByRole('button', { name: 'Exportar' }).click();
+      const again = dialog.getByRole('button', { name: 'Guardar' });
+      void again.waitFor({ timeout: 20_000 }).then(() => again.click()).catch(() => {});
+    });
+    expect(result.bytes.length).toBeGreaterThan(1000);
+    await expect(dialog).toBeHidden();
+    await expect(resume(page)).toBeVisible();
+    expect(await playheadX(page)).toBe(paused);
+    await resume(page).click();
+    await expect.poll(async () => ((await playheadX(page)) ?? -1) > paused).toBe(true);
+    await stop(page).click();
+  });
+
+  test('abrir otra canción o crear una nueva, en pausa, lo para todo', async ({ page }) => {
+    await openApp(page);
+    await play(page).click();
+    await afterMoving(page);
+    await pause(page).click();
+    await settled(page);
+    await page.getByRole('button', { name: 'Archivo' }).click();
+    await page.getByRole('menuitem').filter({ has: page.getByText('Nueva', { exact: true }) }).click();
+    await expect(page.getByRole('textbox', { name: 'Nombre de la canción' })).toHaveValue('Sin título');
+    await expect(play(page)).toBeVisible();
+    expect(await playheadX(page)).toBeNull();
+    await expect(stop(page)).toHaveAttribute('aria-disabled', 'true');
+  });
+
+  test('con «reducir movimiento», los iconos cambian sin animación', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await openApp(page);
+    const running = () =>
+      page.evaluate(() =>
+        document
+          .getAnimations()
+          .filter((a) => Number(a.effect?.getComputedTiming().duration ?? 0) > 0)
+          .map((a) => a.id || 'animation'),
+      );
+    await play(page).click();
+    await expect(pause(page)).toBeVisible();
+    expect(await running()).toEqual([]);
+    await pause(page).click();
+    await expect(resume(page)).toBeVisible();
+    expect(await running()).toEqual([]);
+    await stop(page).click();
+  });
+});

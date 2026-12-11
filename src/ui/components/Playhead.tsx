@@ -7,16 +7,18 @@ interface PlayheadProps {
   offset: number;
 }
 
-/** Línea que recorre el patrón al sonar. Se mueve sin pasar por React. */
+/** Línea que recorre el patrón al sonar y se queda quieta en la pausa. Se mueve sin pasar por React. */
 export function Playhead({ pixelsPerTick, offset }: PlayheadProps) {
   const ref = useRef<HTMLDivElement>(null);
   useEffect(
     () =>
-      playback.onFrame(({ tick, playing }) => {
+      playback.onFrame(({ tick, playing, paused }) => {
         const line = ref.current;
         if (!line) return;
-        line.style.visibility = playing ? 'visible' : 'hidden';
-        if (playing) line.style.transform = `translateX(${tick * pixelsPerTick}px)`;
+        // En pausa el cabezal se queda donde estaba; parado, se oculta.
+        const shown = playing || paused;
+        line.style.visibility = shown ? 'visible' : 'hidden';
+        if (shown) line.style.transform = `translateX(${tick * pixelsPerTick}px)`;
       }),
     [pixelsPerTick],
   );

@@ -8,6 +8,7 @@ const system = isMac() ? 'mac' : 'other';
 /** Cómo se escriben los atajos en este sistema. */
 export const SHORTCUTS = {
   toggle: es.shortcuts.toggle,
+  stop: es.shortcuts.stop[system],
   undo: es.shortcuts.undo[system],
   redo: es.shortcuts.redo[system],
   open: es.menu.shortcuts.open[system],

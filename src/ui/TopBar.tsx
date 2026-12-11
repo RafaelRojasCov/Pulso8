@@ -1,4 +1,4 @@
-import { ChevronsUpDown, Menu as MenuIcon, Play, Redo2, Repeat, Square, Undo2 } from 'lucide-react';
+import { ChevronsUpDown, Menu as MenuIcon, Pause, Play, Redo2, Repeat, Square, Undo2 } from 'lucide-react';
 import { playback, usePlayback } from '../audio/playback';
 import { es } from '../i18n/es';
 import { useStudio } from '../song/store';
@@ -101,19 +101,41 @@ function SongTitle() {
   );
 }
 
+/** Detener lleva su atajo en el nombre: es el único que no es el de siempre (Espacio). */
+const withShortcut = (label: string, shortcut: string) => `${label} (${shortcut})`;
+
 function Transport() {
-  const { playing, loop } = usePlayback();
+  const { playing, paused, loop } = usePlayback();
+  const [label, hint, icon] = playing
+    ? ([t.pause, t.pauseHint, Pause] as const)
+    : paused
+      ? ([t.resume, t.resumeHint, Play] as const)
+      : ([t.play, t.playHint, Play] as const);
+  const idle = !playing && !paused;
   return (
-    <div className="flex items-center gap-2">
+    <div role="group" aria-label={t.transport} className="flex items-center gap-2">
       <IconButton
         size="lg"
         variant="primary"
         solid
-        icon={playing ? Square : Play}
-        label={playing ? t.stop : t.play}
-        hint={playing ? t.stopHint : t.playHint}
+        icon={icon}
+        iconKey={playing ? 'pause' : 'play'}
+        label={label}
+        keyShortcuts="Space"
+        hint={hint}
         shortcut={SHORTCUTS.toggle}
         onClick={playback.toggle}
+      />
+      <IconButton
+        solid
+        icon={Square}
+        label={t.stop}
+        accessibleName={withShortcut(t.stop, SHORTCUTS.stop)}
+        keyShortcuts="Shift+Space"
+        hint={idle ? t.stopIdle : t.stopHint}
+        shortcut={SHORTCUTS.stop}
+        disabled={idle}
+        onClick={playback.stop}
       />
       <IconButton
         icon={Repeat}

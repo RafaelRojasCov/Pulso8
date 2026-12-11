@@ -1,5 +1,7 @@
 import type { LucideIcon } from 'lucide-react';
+import { AnimatePresence, motion } from 'motion/react';
 import type { ReactNode, Ref } from 'react';
+import { FAST, useTransition } from '../motion';
 import { Tooltip } from './Tooltip';
 
 const BASE = 'inline-flex shrink-0 items-center justify-center transition-colors aria-disabled:opacity-40';
@@ -49,6 +51,12 @@ interface IconButtonProps {
   icon: LucideIcon;
   /** Nombre accesible y título de la explicación. */
   label: string;
+  /** Si el nombre accesible debe ser otro (por ejemplo, con el atajo dentro). */
+  accessibleName?: string;
+  /** El atajo para lectores de pantalla, en el formato de `aria-keyshortcuts` (por ejemplo «Shift+Space»). */
+  keyShortcuts?: string;
+  /** Si cambia, el icono se funde con el nuevo (reproducir y pausa); con «reducir movimiento», de golpe. */
+  iconKey?: string;
   hint?: string;
   shortcut?: string;
   variant?: 'primary' | 'plain';
@@ -66,6 +74,9 @@ interface IconButtonProps {
 export function IconButton({
   icon: Icon,
   label,
+  accessibleName,
+  keyShortcuts,
+  iconKey,
   hint,
   shortcut,
   variant = 'plain',
@@ -80,14 +91,43 @@ export function IconButton({
     <Tooltip label={label} hint={hint} shortcut={shortcut}>
       <button
         type="button"
-        aria-label={label}
+        aria-label={accessibleName ?? label}
+        aria-keyshortcuts={keyShortcuts}
         aria-pressed={pressed}
         aria-disabled={disabled || undefined}
         onClick={disabled ? undefined : onClick}
         className={`${BASE} ${box} ${pressed ? `${ON} hover:bg-raised-hover` : VARIANTS[variant]}`}
       >
-        <Icon size={icon} aria-hidden fill={solid ? 'currentColor' : 'none'} />
+        {iconKey ? (
+          <SwapIcon iconKey={iconKey}>
+            <Icon size={icon} aria-hidden fill={solid ? 'currentColor' : 'none'} />
+          </SwapIcon>
+        ) : (
+          <Icon size={icon} aria-hidden fill={solid ? 'currentColor' : 'none'} />
+        )}
       </button>
     </Tooltip>
+  );
+}
+
+/** Un icono que se funde con el siguiente en el mismo sitio (los dos ocupan la misma celda). */
+function SwapIcon({ iconKey, children }: { iconKey: string; children: ReactNode }) {
+  const transition = useTransition(FAST);
+  return (
+    <span className="grid place-items-center *:col-start-1 *:row-start-1">
+      <AnimatePresence initial={false}>
+        <motion.span
+          key={iconKey}
+          data-icon={iconKey}
+          className="inline-flex"
+          initial={{ opacity: 0, scale: 0.6 }}
+          animate={{ opacity: 1, scale: 1 }}
+          exit={{ opacity: 0, scale: 0.6 }}
+          transition={transition}
+        >
+          {children}
+        </motion.span>
+      </AnimatePresence>
+    </span>
   );
 }

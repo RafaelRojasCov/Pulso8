@@ -83,6 +83,7 @@ test('Espacio escucha mientras se mantiene y no reproduce la canción', () => {
   const toggle = vi.fn();
   const detach = attachShortcuts(window, {
     toggle,
+    stop: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
     save: vi.fn(),

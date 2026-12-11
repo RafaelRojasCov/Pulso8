@@ -6,7 +6,10 @@ const SCOPE_LEN = 256;
 
 export interface PlayerFrame {
   tick: number;
+  /** Suena (avanza). */
   playing: boolean;
+  /** En pausa: quieto en `tick`, sin sonido. Con `playing` y `paused` falsos, está parado. */
+  paused: boolean;
   /**
    * Una onda de 256 muestras (0 a 1) por pista del chip. Solo vale durante la llamada: después
    * vuelve al worklet para el siguiente fotograma.
@@ -17,6 +20,8 @@ export interface PlayerFrame {
 /** Lo mínimo que `Player` usa del `AudioContext`; permite probarlo con dobles. */
 export interface ContextLike {
   readonly state: string;
+  /** Frecuencia a la que corre el motor, en Hz. */
+  readonly sampleRate?: number;
   readonly destination: unknown;
   readonly audioWorklet: { addModule(url: string): Promise<void> };
   onstatechange: (() => void) | null;
@@ -86,6 +91,8 @@ const browserDeps: PlayerDeps = {
 
 type Command =
   | { type: 'play'; tick: number }
+  | { type: 'pause' }
+  | { type: 'resume' }
   | { type: 'stop' }
   | { type: 'preview'; track: number; instrument: number; pitch: number; velocity: number }
   | { type: 'previewOff' };
@@ -132,8 +139,24 @@ export class Player {
     this.command({ type: 'play', tick: fromTick });
   }
 
+  /** Se queda donde está, en silencio y sin soltar nada. */
+  pause(): void {
+    this.command({ type: 'pause' });
+  }
+
+  /** Sigue desde donde se pausó. */
+  resume(): void {
+    this.command({ type: 'resume' });
+  }
+
+  /** Para y vuelve al principio; también desde la pausa. */
   stop(): void {
     this.command({ type: 'stop' });
+  }
+
+  /** Frecuencia del motor en Hz, o null mientras no está listo. */
+  get sampleRate(): number | null {
+    return this.ready ? (this.context?.sampleRate ?? null) : null;
   }
 
   preview(track: number, instrument: number, pitch: number, velocity = 15): void {
@@ -265,6 +288,7 @@ export class Player {
       kind?: string;
       tick?: number;
       playing?: boolean;
+      paused?: boolean;
       scopes?: Float32Array;
     };
     if (message.type === 'frame' && message.scopes) {
@@ -272,7 +296,12 @@ export class Player {
       const scopes = Array.from({ length: TRACKS }, (_, i) =>
         packed.subarray(i * SCOPE_LEN, (i + 1) * SCOPE_LEN),
       );
-      const frame = { tick: message.tick ?? 0, playing: message.playing === true, scopes };
+      const frame = {
+        tick: message.tick ?? 0,
+        playing: message.playing === true,
+        paused: message.paused === true,
+        scopes,
+      };
       try {
         for (const listener of [...this.frameListeners]) listener(frame);
       } finally {

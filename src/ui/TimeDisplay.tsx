@@ -118,7 +118,7 @@ export function TimeDisplay() {
   const label = musical ? t.toTime : t.toMusical;
   return (
     <div role="group" aria-label={t.label} className="relative flex items-center rounded-well bg-sunken">
-      <span className="flex h-9 min-w-[9.5rem] items-baseline justify-center gap-1.5 px-2.5 py-1.5 whitespace-nowrap tabular-nums">
+      <span className="flex h-9 min-w-[9rem] items-baseline justify-center gap-1 px-2 py-1.5 whitespace-nowrap tabular-nums">
         <span ref={nowEl} aria-hidden data-testid="time-now" className="text-title font-medium text-ink" />
         <span aria-hidden className="text-label text-ink-soft">
           /

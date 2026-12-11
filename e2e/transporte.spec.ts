@@ -268,3 +268,23 @@ test.describe('el reloj de la barra superior', () => {
     await expect(now(page)).toHaveText('00:00.000');
   });
 });
+
+test.describe('la barra superior a 1280 × 720', () => {
+  test('el nombre de la canción se lee entero (≥ 120 px) y nada se sale por la derecha', async ({ page }) => {
+    await page.setViewportSize({ width: 1280, height: 720 });
+    await openApp(page);
+    const title = await page.getByRole('textbox', { name: 'Nombre de la canción' }).boundingBox();
+    expect(title!.width, 'ancho del campo del nombre').toBeGreaterThanOrEqual(120);
+    const overflow = await page.getByRole('banner').evaluate((bar) => {
+      const edge = document.documentElement.clientWidth;
+      const out: string[] = [];
+      for (const el of bar.querySelectorAll<HTMLElement>('*')) {
+        const r = el.getBoundingClientRect();
+        if (r.width > 0 && r.right > edge + 0.5) out.push(`${el.tagName} ${el.getAttribute('aria-label') ?? el.textContent?.slice(0, 20)} ${r.right}`);
+      }
+      return { out, scroll: bar.scrollWidth - bar.clientWidth };
+    });
+    expect(overflow.out).toEqual([]);
+    expect(overflow.scroll, 'la barra no desborda').toBeLessThanOrEqual(0);
+  });
+});

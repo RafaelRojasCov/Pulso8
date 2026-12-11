@@ -14,6 +14,8 @@ export interface Preset {
   group?: string;
   /** Paquete instalado del que viene; los incorporados no tienen. */
   pack?: { id: string; name: string };
+  /** Es de Mis sonidos (los sonidos propios del usuario). */
+  own?: true;
   /**
    * Samples DPCM que el sonido trae consigo, en base64 por id. Al ponerlo en una canción se copian
    * en ella (`Song.samples`): así la canción suena igual sin el paquete. Los incorporados no
@@ -326,13 +328,22 @@ export const BUILT_IN_PRESETS: readonly Preset[] = [
   }),
 ];
 
-/** Los sonidos de los paquetes instalados, detrás de los incorporados. Los pone `packLibrary.ts`. */
+/** Los sonidos de los paquetes instalados y los propios, detrás de los incorporados. */
 let library: readonly Preset[] = BUILT_IN_PRESETS;
+let packPresetList: readonly Preset[] = [];
+let userPresetList: readonly Preset[] = [];
 const listeners = new Set<() => void>();
 
+function rebuild(): void {
+  const extra = [...userPresetList, ...packPresetList];
+  library = extra.length === 0 ? BUILT_IN_PRESETS : [...BUILT_IN_PRESETS, ...extra];
+  for (const listener of [...listeners]) listener();
+}
+
 /**
- * Todos los sonidos que ve la biblioteca: los incorporados y luego los de los paquetes, en el orden
- * en que se instalaron. «Añadir golpe» recorre esta lista, así que ofrece antes los incorporados.
+ * Todos los sonidos que ve la biblioteca: los incorporados, los de Mis sonidos y luego los de los
+ * paquetes, en el orden en que se instalaron. «Añadir golpe» recorre esta lista, así que ofrece
+ * antes los incorporados.
  */
 export function libraryPresets(): readonly Preset[] {
   return library;
@@ -340,8 +351,14 @@ export function libraryPresets(): readonly Preset[] {
 
 /** Cambia los sonidos de paquetes (cada `id` debe ser único y no ser el de un incorporado). */
 export function setPackPresets(presets: readonly Preset[]): void {
-  library = presets.length === 0 ? BUILT_IN_PRESETS : [...BUILT_IN_PRESETS, ...presets];
-  for (const listener of [...listeners]) listener();
+  packPresetList = presets;
+  rebuild();
+}
+
+/** Cambia los sonidos de Mis sonidos. Los pone `userSounds.ts`. */
+export function setUserPresets(presets: readonly Preset[]): void {
+  userPresetList = presets;
+  rebuild();
 }
 
 /** Avisa cuando cambian los sonidos de la biblioteca; devuelve cómo dejar de escuchar. */

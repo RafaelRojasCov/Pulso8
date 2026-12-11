@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { createEngine } from '../audio/wasm';
 import { compilePattern } from './compile';
 import { createNote, createSong } from './factory';
-import { BUILT_IN_PRESETS, DRUM_GROUPS, findPreset, libraryPresets, sameSound } from './presets';
+import { BUILT_IN_PRESETS, DRUM_GROUPS, findPreset, libraryPresets, sameSound, setPackPresets, setUserPresets } from './presets';
 
 const PRESETS = BUILT_IN_PRESETS;
 import { parseSong, serializeSong } from './file';
@@ -137,5 +137,21 @@ describe('presets', () => {
     engine.play();
     const { left } = engine.render(24000);
     expect(left.reduce((peak, s) => Math.max(peak, Math.abs(s)), 0)).toBeGreaterThan(0.01);
+  });
+});
+
+describe('orden de la biblioteca', () => {
+  test('user presets go between built-in and packs', () => {
+    const mk = (id: string, extra: object = {}) => ({ ...structuredClone(BUILT_IN_PRESETS[0]!), instrument: { ...structuredClone(BUILT_IN_PRESETS[0]!.instrument), id }, ...extra });
+    setPackPresets([mk('pack:x/a')]);
+    setUserPresets([mk('pack:mis-sonidos/b', { own: true })]);
+    const ids = libraryPresets().map((p) => p.instrument.id);
+    expect(ids.slice(-2)).toEqual(['pack:mis-sonidos/b', 'pack:x/a']);
+    expect(ids).toHaveLength(BUILT_IN_PRESETS.length + 2);
+    expect(findPreset('pack:mis-sonidos/b')).toBeDefined();
+    setUserPresets([]);
+    expect(libraryPresets().map((p) => p.instrument.id).slice(-1)).toEqual(['pack:x/a']);
+    setPackPresets([]);
+    expect(libraryPresets()).toBe(BUILT_IN_PRESETS);
   });
 });

@@ -255,6 +255,8 @@ export const es = {
       inSound: (n: number, name: string | null, problem: string) =>
         `El sonido ${n}${name ? ` («${name}»)` : ''}: ${problem}.`,
       inSample: (key: string, problem: string) => `El sample «${key}»: ${problem}.`,
+      /** Un sonido suelto (Mis sonidos): sin número, solo el nombre si lo hay. */
+      soundProblem: (name: string | null, problem: string) => (name ? `«${name}»: ${problem}.` : `El sonido: ${problem}.`),
       missing: (field: string) => `falta «${field}»`,
       unknown: (field: string) => `«${field}» no es parte del formato (¿está bien escrito?)`,
       notObject: (field: string) => `«${field}» debe ser un objeto { … }`,
@@ -284,6 +286,23 @@ export const es = {
       tooManySamples: (max: number) => `«samples» puede tener como mucho ${max} samples`,
       unusedSample: 'ningún sonido lo usa: quítalo para que el paquete pese menos',
     },
+  },
+  userSounds: {
+    /** Nombre fijo del paquete local de sonidos propios. */
+    name: 'Mis sonidos',
+    added: (name: string) => `«${name}» guardado en Mis sonidos.`,
+    updated: (name: string) => `«${name}» actualizado en Mis sonidos.`,
+    notStored: 'No se pudo guardar en este equipo: el sonido solo estará hasta que cierres Pulso8.',
+    full: (max: number) =>
+      `Mis sonidos ya tiene el máximo de ${max} sonidos. Exporta un paquete y borra algunos para hacer sitio.`,
+    fullSamples: (max: number) =>
+      `Mis sonidos ya tiene el máximo de ${max} samples. Exporta un paquete y borra algunos para hacer sitio.`,
+    notFound: 'Ese sonido ya no está en Mis sonidos.',
+    needsSample: 'Un sonido de tipo sample necesita su audio.',
+    badSample: 'El audio del sample no es válido.',
+    sampleSize: (bytes: number, max: number) => `El sample tiene ${bytes} bytes y tiene que tener entre 1 y ${max}.`,
+    exportNothing: 'Elige al menos un sonido para exportar.',
+    exportInvalid: (reason: string) => `No se pudo crear el paquete. ${reason}`,
   },
   patterns: {
     area: 'Patrón',

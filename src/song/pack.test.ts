@@ -2,7 +2,7 @@ import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { es } from '../i18n/es';
 import { base64ToBytes, bytesToBase64 } from './base64';
-import { PACK_LIMITS, packPresets, parsePack, serializePack } from './pack';
+import { PACK_LIMITS, packPresets, parsePack, serializePack, slugify, USER_PACK_ID, validateSound } from './pack';
 import { SAMPLES } from './samples';
 
 const E = es.packs.errors;
@@ -302,5 +302,54 @@ describe('el esquema JSON para quien hace paquetes', () => {
     expect(new URL(example.$schema, new URL('../../examples/', import.meta.url)).href).toBe(
       new URL('../../docs/paquetes-de-sonidos.schema.json', import.meta.url).href,
     );
+  });
+});
+
+describe('Mis sonidos: id reservado, slugify y validateSound', () => {
+  test('rejects the reserved user pack id', () => {
+    const pack = good();
+    pack.id = USER_PACK_ID;
+    const result = parsePack(JSON.stringify(pack));
+    expect(result).toEqual({ ok: false, error: E.reservedId(USER_PACK_ID) });
+  });
+
+  test('slugify', () => {
+    expect(slugify('Bajo Ñandú 2')).toBe('bajo-nandu-2');
+    expect(slugify('  ')).toBe('sonido');
+    expect(slugify('a'.repeat(60))).toHaveLength(48);
+    expect(slugify('--¡Hola!--').length).toBeGreaterThan(0);
+    for (const text of ['Bajo Ñandú 2', '  ', '???', 'a'.repeat(60), `${'a'.repeat(47)} b`]) {
+      expect(slugify(text)).toMatch(/^[a-z0-9]+(?:-[a-z0-9]+)*$/);
+    }
+  });
+
+  const taken = () => ({ ids: new Set<string>(), names: new Set<string>() });
+  const first = () => (good().sounds as Json[])[0]!;
+
+  test('validateSound accepts a valid sound', () => {
+    const result = validateSound(first(), {}, taken());
+    expect(result.ok).toBe(true);
+  });
+
+  test('validateSound flags name clashes', () => {
+    const value = structuredClone(first()) as { instrument: Json };
+    value.instrument.name = 'Bombo';
+    const builtIn = validateSound(value, {}, taken());
+    expect(builtIn).toMatchObject({ ok: false, reason: 'name', error: expect.stringContaining('Bombo') });
+    const dup = validateSound(first(), {}, { ids: new Set(), names: new Set(['silbido']) });
+    expect(dup).toMatchObject({ ok: false, reason: 'name' });
+    const id = validateSound(first(), {}, { ids: new Set(['silbido']), names: new Set() });
+    expect(id).toMatchObject({ ok: false, reason: 'other' });
+  });
+
+  test('validateSound messages do not start with the sound number', () => {
+    const value = structuredClone(first()) as { pitch: unknown };
+    value.pitch = 500;
+    const result = validateSound(value, {}, taken());
+    expect(result.ok).toBe(false);
+    if (!result.ok) {
+      expect(result.error).not.toMatch(/^El sonido \d/);
+      expect(result.error).toContain('Silbido');
+    }
   });
 });

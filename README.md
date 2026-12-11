@@ -21,11 +21,11 @@ Es la primera fase, «primer loop»:
 
 ## Qué no funciona todavía
 
-- Windows y Linux: **sin probar**. El código no depende del sistema, pero no se ha abierto ni escuchado en ninguno de los dos.
+- Windows y Linux: **sin probar**. No se ha abierto ni escuchado en ninguno de los dos.
 - Canción completa: ordenar varios patrones en una línea de tiempo, mezclador, editor de sonidos propios, modo libre, samples propios y exportar a OGG (fases siguientes).
 - Instaladores, publicación de la web e idioma inglés.
-- Falta la prueba de escucha del ejemplo y del loop exportado en un motor de juego, y la prueba de los 10 minutos con una persona sin experiencia. Las pruebas automáticas comprueban que el audio sale, que el WAV es válido y que no está mudo, pero no sustituyen a un oído.
-- El navegador necesita Web Audio con AudioWorklet. En Safari y en WebKit, el tabulador solo para en los botones si el sistema tiene activado el acceso total al teclado; con Opción + Tab se llega a todos.
+- Falta la prueba de escucha del ejemplo y del loop exportado en un motor de juego, y la prueba de los 10 minutos con una persona sin experiencia. Las pruebas automáticas comprueban la señal de audio que produce la aplicación (no una salida de audio real), que el WAV es válido y que no está mudo, pero no sustituyen a un oído.
+- El navegador necesita Web Audio con AudioWorklet. En Safari (la web), el tabulador solo para en los botones si el sistema tiene activado el acceso total al teclado; con Opción + Tab se llega a todos. En la aplicación de macOS el tabulador llega a los botones aunque ese ajuste esté desactivado (comprobado a mano).
 
 ## Cómo se usa
 

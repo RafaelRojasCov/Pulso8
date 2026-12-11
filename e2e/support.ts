@@ -251,3 +251,21 @@ export function parseWav(bytes: Uint8Array): WavInfo {
 /** Las muestras que dura un loop. */
 export const loopFrames = (bars: number, beatsPerBar: number, bpm: number, sampleRate: number) =>
   Math.round(((bars * beatsPerBar * 96 * 60) / (bpm * 96)) * sampleRate);
+
+/** Lo que hay guardado como autoguardado (el texto de la canción), o null. Lee el almacén tal cual. */
+export function storedAutosave(page: Page): Promise<string | null> {
+  return page.evaluate(
+    () =>
+      new Promise<string | null>((resolve, reject) => {
+        const open = indexedDB.open('keyval-store');
+        open.onerror = () => reject(open.error);
+        open.onsuccess = () => {
+          const db = open.result;
+          if (!db.objectStoreNames.contains('keyval')) return resolve(null);
+          const get = db.transaction('keyval').objectStore('keyval').get('pulso8:autosave');
+          get.onsuccess = () => resolve((get.result as { text?: string } | undefined)?.text ?? null);
+          get.onerror = () => reject(get.error);
+        };
+      }),
+  );
+}

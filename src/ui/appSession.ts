@@ -38,7 +38,11 @@ export const session = createSession({
 export async function startAutosave(): Promise<void> {
   await autosave.restore();
   autosave.start();
-  const flush = () => void autosave.flush();
+  // Lo que se está escribiendo solo entra en la canción al salir del campo: primero eso, luego el volcado.
+  const flush = () => {
+    commitEdits();
+    void autosave.flush();
+  };
   document.addEventListener('visibilitychange', () => document.hidden && flush());
   window.addEventListener('pagehide', flush);
   // En pagehide el documento ya se destruye y el navegador deja la escritura a medias: recargar

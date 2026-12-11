@@ -1,5 +1,5 @@
 import { expect, type Download, type Locator, type Page } from '@playwright/test';
-import { chooseFile, download, listen, loopFrames, openApp, parseWav, playheadX, test } from './support';
+import { chooseFile, download, listen, loopFrames, openApp, parseWav, playheadX, storedAutosave, test } from './support';
 
 /**
  * Lo que una persona hace en la primera media hora: abre, oye el ejemplo, hace un loop, lo guarda,
@@ -174,7 +174,8 @@ test.describe('el recorrido del primer loop', () => {
 
     await toggleSteps(page, 'Melodía', [[1, 1], [1, 5], [1, 9], [1, 13]]);
     await expect(step(page, 'Melodía', 1, 9)).toHaveAccessibleName(ON);
-    expect(await listen(page, 2000), 'la nota puesta con el patrón sonando se oye').toBeGreaterThan(SOUND);
+    // Las notas están en el primer compás: se escucha una vuelta entera (6,9 s) para que el cabezal pase por él.
+    expect(await listen(page, 7500), 'la nota puesta con el patrón sonando se oye').toBeGreaterThan(SOUND);
     await expect(stop(page), 'seguía sonando').toBeVisible();
 
     await stop(page).click();
@@ -248,8 +249,8 @@ test.describe('el recorrido del primer loop', () => {
     await title.fill('Sobrevive');
     await title.press('Enter');
     await step(page, 'Caja de ruido', 1, 1).click();
-    // El autoguardado espera 3 s tras el último cambio.
-    await page.waitForTimeout(3500);
+    // El autoguardado espera 3 s tras el último cambio: se espera a que el valor esté guardado.
+    await expect.poll(() => storedAutosave(page), { timeout: 10_000 }).toContain('Sobrevive');
     await page.reload();
     await expect(title).toHaveValue('Sobrevive');
     await expect(step(page, 'Caja de ruido', 1, 1)).toHaveAccessibleName(ON);
@@ -266,5 +267,16 @@ test.describe('el recorrido del primer loop', () => {
     await expect(page.getByRole('img', { name: 'Cambios sin guardar' })).toBeVisible();
     await page.reload();
     await expect(title).toHaveValue('Recién editada');
+  });
+
+  test('recargar con el título a medio escribir (sin Intro ni salir del campo) no lo pierde', async ({ page }) => {
+    page.on('dialog', (dialog) => void dialog.accept());
+    await openApp(page);
+    const title = page.getByRole('textbox', { name: 'Nombre de la canción' });
+    await title.click();
+    await title.fill('A medias');
+    await expect(title).toBeFocused();
+    await page.reload();
+    await expect(title).toHaveValue('A medias');
   });
 });

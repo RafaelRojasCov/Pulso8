@@ -4,6 +4,7 @@ import { es } from '../i18n/es';
 import { useStudio } from '../song/store';
 import { BottomPanel } from './BottomPanel';
 import { Notice } from './components/Notice';
+import { keyOff, keyOn } from './notePreview';
 import { PatternBar } from './pattern/PatternBar';
 import { PatternView } from './pattern/PatternView';
 import { PIANO_ROLL_ID, PianoRoll } from './piano/PianoRoll';
@@ -55,8 +56,8 @@ export function App({ onSave = () => {} }: AppProps) {
       const { song, selectedTrackId } = useStudio.getState();
       return song.tracks.find((t) => t.id === selectedTrackId)!;
     },
-    preview: playback.preview,
-    previewOff: playback.previewOff,
+    preview: keyOn,
+    previewOff: keyOff,
   });
 
   const openRoll = () => {

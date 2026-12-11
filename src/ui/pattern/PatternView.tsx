@@ -3,6 +3,7 @@ import { es } from '../../i18n/es';
 import { useStudio } from '../../song/store';
 import { patternTicks, TICKS_PER_STEP } from '../../song/types';
 import { Playhead } from '../components/Playhead';
+import { useFollowPlayhead } from '../follow';
 import { trackColor } from '../kinds';
 import { useElementWidth } from '../useElementWidth';
 import { HEAD_WIDTH, RULER_HEIGHT, STEPS_PER_BEAT, stepWidth as fitSteps } from './layout';
@@ -29,6 +30,16 @@ export function PatternView({ onOpenRoll }: { onOpenRoll: () => void }) {
     () => ({ patternId, ticks, steps, stepsPerBar, stepWidth }),
     [patternId, ticks, steps, stepsPerBar, stepWidth],
   );
+  const following = useRef(true);
+  useFollowPlayhead({
+    scroller,
+    view: 'pattern',
+    pixelsPerTick: stepWidth / TICKS_PER_STEP,
+    fixed: HEAD_WIDTH,
+    width,
+    viewport,
+    following,
+  });
   const anySolo = tracks.some((t) => t.solo);
 
   return (

@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { type RefObject, useEffect, useMemo, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { es } from '../../i18n/es';
 import { noteFates } from '../../song/sounding';
@@ -6,6 +6,7 @@ import { NEW_VELOCITY } from '../../song/steps';
 import { useStudio } from '../../song/store';
 import { patternTicks, TICKS_PER_BEAT, TICKS_PER_STEP, type Track } from '../../song/types';
 import { Playhead } from '../components/Playhead';
+import { useFollowPlayhead } from '../follow';
 import { trackColor } from '../kinds';
 import { useElementWidth } from '../useElementWidth';
 import { laneCount, pitchToY, type RollGeometry, tickToX, trackLanes } from './geometry';
@@ -25,8 +26,15 @@ export const PIANO_ROLL_ID = 'piano-roll';
 const t = es.roll;
 const NONE: ReadonlySet<string> = new Set();
 
+interface RollEditorProps {
+  track: Track;
+  patternId: string;
+  /** ¿La vista sigue al cabezal? */
+  following: RefObject<boolean>;
+}
+
 /** Piano roll de una pista en un patrón. */
-export function RollEditor({ track, patternId }: { track: Track; patternId: string }) {
+export function RollEditor({ track, patternId, following }: RollEditorProps) {
   const notes = useStudio(
     useShallow((s) => s.song.patterns.find((p) => p.id === patternId)?.notes.filter((n) => n.trackId === track.id) ?? []),
   );
@@ -76,12 +84,13 @@ export function RollEditor({ track, patternId }: { track: Track; patternId: stri
     selected,
     onSelect: setChosen,
   });
-  const onKeyDown = useRollKeys({ root, track, patternId, ticks, notes, velocity: NEW_VELOCITY, selected, onSelect: setChosen });
+  const keys = useRollKeys({ root, track, patternId, ticks, velocity: NEW_VELOCITY, selected, onSelect: setChosen });
 
   const fates = useMemo(() => noteFates(track, notes, ticks), [track, notes, ticks]);
   // Lo que queda fuera del patrón también se ve, para poder recuperarlo.
   const shownTicks = Math.max(ticks, ...notes.map((n) => n.start + n.length));
   const width = tickToX(shownTicks, geometry);
+  useFollowPlayhead({ scroller: root, view: 'roll', pixelsPerTick, fixed: KEYS_WIDTH, width, viewport, following });
 
   return (
     <div className="relative h-full">
@@ -92,7 +101,8 @@ export function RollEditor({ track, patternId }: { track: Track; patternId: stri
         aria-label={t.label(track.name)}
         aria-description={t.description}
         tabIndex={0}
-        onKeyDown={onKeyDown}
+        onKeyDown={keys.onKeyDown}
+        onPointerDownCapture={keys.release}
         onScroll={onScroll}
         className="peer h-full overflow-auto bg-ground outline-none [scrollbar-color:var(--color-edge)_transparent]"
         style={{ scrollPadding: `${RULER_HEIGHT}px 0 ${bottom}px ${KEYS_WIDTH}px` }}

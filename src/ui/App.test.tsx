@@ -16,6 +16,7 @@ const sound = vi.hoisted(() => ({
   retry: vi.fn(),
   dismissError: vi.fn(),
   onFrame: vi.fn(() => () => {}),
+  store: { getState: () => ({ playing: false }), subscribe: () => () => {} },
 }));
 const playing = vi.hoisted(() => ({ playing: false, loop: true, error: null as string | null }));
 vi.mock('../audio/playback', () => ({ playback: sound, usePlayback: () => playing }));

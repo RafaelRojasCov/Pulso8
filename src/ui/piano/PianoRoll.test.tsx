@@ -6,7 +6,24 @@ import { es } from '../../i18n/es';
 import { createNote, createPattern, createSong } from '../../song/factory';
 import { useStudio } from '../../song/store';
 
-const sound = vi.hoisted(() => ({ preview: vi.fn(), previewOff: vi.fn(), onFrame: () => () => {} }));
+const sound = vi.hoisted(() => ({
+  preview: vi.fn(),
+  previewOff: vi.fn(),
+  playing: false,
+  frames: new Set<(frame: unknown) => void>(),
+  starts: new Set<(now: { playing: boolean }, before: { playing: boolean }) => void>(),
+  onFrame: (listener: (frame: unknown) => void) => {
+    sound.frames.add(listener);
+    return () => sound.frames.delete(listener);
+  },
+  store: {
+    getState: () => ({ playing: sound.playing }),
+    subscribe: (listener: (now: { playing: boolean }, before: { playing: boolean }) => void) => {
+      sound.starts.add(listener);
+      return () => sound.starts.delete(listener);
+    },
+  },
+}));
 vi.mock('../../audio/playback', () => ({ playback: sound }));
 
 MotionGlobalConfig.skipAnimations = true;
@@ -41,8 +58,12 @@ function put(...list: [start: number, length: number, pitch: number, velocity?: 
 }
 const choose = (track: number) => act(() => studio().selectTrack(studio().song.tracks[track]!.id));
 
+const onSystem = (name: string) => void vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(name);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  sound.playing = false;
+  onSystem('Macintosh');
   noteLength.set(24);
   useRollView.setState({ fit: 24, chosen: null });
   studio().replaceSong(createSong());
@@ -129,7 +150,33 @@ describe('con el ratón', () => {
     expect(notes()).toEqual([[0, 6, 60]]);
   });
 
-  test('el botón derecho borra, también con Ctrl + clic', () => {
+  test('con la canción sonando, poner y mover notas no tapa la pista', () => {
+    sound.playing = true;
+    press(lanes(), 5, 72);
+    drop();
+    press(els()[0]!, 5, 72);
+    move(5, 75);
+    drop();
+    expect(notes()).toEqual([[0, 24, 75]]);
+    expect(sound.preview).not.toHaveBeenCalled();
+    fireEvent.pointerDown(screen.getByRole('group', { name: es.roll.keys }), point(0, 60));
+    expect(sound.preview).toHaveBeenCalledTimes(1);
+  });
+
+  test('fuera de macOS, Ctrl + clic suma o quita de lo elegido y no borra nada', () => {
+    onSystem('Windows');
+    put([0, 24, 60], [48, 24, 62]);
+    press(els()[0]!, 5, 60, { ctrlKey: true });
+    press(els()[1]!, 50, 62, { ctrlKey: true });
+    expect(chosen()).toHaveLength(2);
+    press(els()[1]!, 50, 62, { ctrlKey: true });
+    expect(chosen()).toEqual([els()[0]!.dataset.note]);
+    expect(notes()).toHaveLength(2);
+    press(els()[0]!, 5, 60, { button: 2 });
+    expect(notes()).toEqual([[48, 24, 62]]);
+  });
+
+  test('en macOS, el botón derecho borra, también con Ctrl + clic', () => {
     put([0, 24, 60], [48, 24, 62]);
     press(els()[0]!, 5, 60, { button: 2 });
     expect(notes()).toEqual([[48, 24, 62]]);
@@ -249,6 +296,121 @@ describe('con el teclado', () => {
     expect(document.activeElement).toBe(roll());
   });
 
+  describe('mantener una tecla', () => {
+    const hold = (name: string, times: number) => {
+      key(name);
+      for (let i = 0; i < times; i++) key(name, { repeat: true });
+    };
+    const release = (name: string) => fireEvent.keyUp(document.activeElement!, { key: name });
+    /** Una nota elegida, con el foco. */
+    const pick = () => {
+      put([0, 24, 60]);
+      roll().focus();
+      key('ArrowRight');
+      release('ArrowRight');
+    };
+
+    test('una flecha mantenida es un solo paso de deshacer', () => {
+      pick();
+      hold('ArrowRight', 5);
+      release('ArrowRight');
+      expect(notes()).toEqual([[144, 24, 60]]);
+      hold('ArrowUp', 2);
+      release('ArrowUp');
+      expect(notes()).toEqual([[144, 24, 63]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[144, 24, 60]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[0, 24, 60]]);
+    });
+
+    test('se para en el borde y vuelve sin retraso', () => {
+      pick();
+      hold('ArrowLeft', 10);
+      release('ArrowLeft');
+      hold('ArrowRight', 30);
+      key('ArrowLeft');
+      release('ArrowLeft');
+      expect(notes()).toEqual([[336, 24, 60]]);
+    });
+
+    test('perder el foco de la ventana o pulsar Cmd la termina, y lo que siga repitiéndose no mueve', () => {
+      pick();
+      hold('ArrowRight', 1);
+      fireEvent(window, new Event('blur'));
+      key('ArrowRight', { repeat: true });
+      expect(notes()).toEqual([[48, 24, 60]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[0, 24, 60]]);
+
+      hold('ArrowRight', 1);
+      key('Meta', { metaKey: true });
+      key('ArrowRight', { repeat: true });
+      expect(notes()).toEqual([[48, 24, 60]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[0, 24, 60]]);
+    });
+
+    test('cambiar de pista la termina', () => {
+      pick();
+      hold('ArrowRight', 3);
+      choose(1);
+      choose(0);
+      expect(notes()).toEqual([[96, 24, 60]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[0, 24, 60]]);
+    });
+
+    test('si la primera pulsación solo eligió una nota, mantenerla no la mueve', () => {
+      put([0, 24, 60]);
+      roll().focus();
+      hold('ArrowRight', 5);
+      expect(chosen()).toHaveLength(1);
+      expect(notes()).toEqual([[0, 24, 60]]);
+    });
+
+    test('Intro y Suprimir actúan una vez', () => {
+      roll().focus();
+      hold('Enter', 5);
+      expect(notes()).toHaveLength(1);
+      put([96, 24, 60]);
+      key('ArrowRight', {});
+      hold('Delete', 5);
+      expect(notes()).toHaveLength(1);
+      hold('Backspace', 5);
+      expect(notes()).toHaveLength(1);
+    });
+
+    test('una flecha a mitad de un arrastre no lo parte en dos pasos', () => {
+      pick();
+      press(els()[0]!, 5, 60);
+      move(60, 60);
+      roll().focus();
+      key('ArrowUp');
+      release('ArrowUp');
+      move(80, 60);
+      drop();
+      expect(notes()).toEqual([[72, 24, 60]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[0, 24, 60]]);
+    });
+
+    test('un arrastre a mitad de una flecha mantenida empieza su propio paso', () => {
+      pick();
+      hold('ArrowRight', 1);
+      press(els()[0]!, 50, 60);
+      key('ArrowRight', { repeat: true });
+      move(50, 62);
+      drop();
+      release('ArrowRight');
+      expect(notes()).toEqual([[48, 24, 62]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[48, 24, 60]]);
+      act(() => studio().undo());
+      expect(notes()).toEqual([[0, 24, 60]]);
+    });
+  });
+
   test('sin el foco en el piano roll, sus teclas no hacen nada', () => {
     put([0, 24, 60]);
     press(els()[0]!, 5, 60);
@@ -321,6 +483,9 @@ describe('fuerza', () => {
 describe('teclas', () => {
   test('suenan mientras se pulsan y callan al soltar, al cancelar y al perder el foco', () => {
     const keys = screen.getByRole('group', { name: es.roll.keys });
+    // Suelta lo que siguiera sonando de otra prueba.
+    fireEvent.pointerDown(keys, { ...point(0, 50) });
+    fireEvent.pointerUp(keys, { pointerId: 1 });
     for (const end of [
       () => fireEvent.pointerUp(keys, { pointerId: 1 }),
       () => fireEvent.pointerCancel(keys, { pointerId: 1 }),
@@ -343,4 +508,50 @@ test('cambiar de pista al poner una nota no deja sonando la escucha', () => {
   act(() => void vi.advanceTimersByTime(1000));
   expect(sound.previewOff).toHaveBeenCalled();
   vi.useRealTimers();
+});
+
+describe('la vista sigue al cabezal', () => {
+  const send = (tick: number) => act(() => sound.frames.forEach((l) => l({ tick, playing: true, scopes: [] })));
+  const start = () => sound.starts.forEach((l) => l({ playing: true }, { playing: false }));
+  const narrow = () => Object.defineProperty(roll(), 'clientWidth', { value: 88 + 200, configurable: true });
+
+  test('pasa página, y quieta tras desplazarla a mano aunque se cambie de pista', () => {
+    narrow();
+    start();
+    send(210);
+    expect(roll().scrollLeft).toBe(186);
+    fireEvent.scroll(roll());
+    roll().scrollLeft = 20;
+    fireEvent.scroll(roll());
+    send(380);
+    expect(roll().scrollLeft).toBe(20);
+    choose(1);
+    narrow();
+    send(380);
+    expect(roll().scrollLeft).toBe(0);
+    start();
+    send(380);
+    expect(roll().scrollLeft).toBe(356);
+  });
+
+  test('mover una nota la deja quieta', () => {
+    narrow();
+    put([0, 24, 60]);
+    start();
+    press(els()[0]!, 5, 60);
+    send(210);
+    drop();
+    send(220);
+    expect(roll().scrollLeft).toBe(0);
+  });
+
+  test('el zoom no cuenta como desplazarla a mano', () => {
+    narrow();
+    start();
+    send(210);
+    act(() => useRollView.setState({ chosen: 48 }));
+    fireEvent.scroll(roll());
+    send(380);
+    expect(roll().scrollLeft).toBe(736);
+  });
 });

@@ -1,7 +1,7 @@
 // @vitest-environment happy-dom
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { MotionGlobalConfig } from 'motion/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { es } from '../../i18n/es';
 import { PRESET_MIME } from '../../song/applyPreset';
 import { createNote, createPattern, createSong } from '../../song/factory';
@@ -12,6 +12,15 @@ import type { PlayerFrame } from '../../audio/player';
 const sound = vi.hoisted(() => ({
   preview: vi.fn(),
   previewOff: vi.fn(),
+  playing: false,
+  starts: new Set<(now: { playing: boolean }, before: { playing: boolean }) => void>(),
+  store: {
+    getState: () => ({ playing: sound.playing }),
+    subscribe: (listener: (now: { playing: boolean }, before: { playing: boolean }) => void) => {
+      sound.starts.add(listener);
+      return () => sound.starts.delete(listener);
+    },
+  },
   listeners: new Set<(frame: unknown) => void>(),
   onFrame: (listener: (frame: unknown) => void) => {
     sound.listeners.add(listener);
@@ -38,9 +47,14 @@ const openRoll = vi.fn();
 /** Con el ancho mínimo, cada paso mide 24 px y la fila empieza en 0. */
 const at = (n: number) => (n - 1) * 24 + 12;
 
+const onSystem = (name: string) => void vi.spyOn(navigator, 'userAgent', 'get').mockReturnValue(name);
+
 beforeEach(() => {
   vi.clearAllMocks();
+  onSystem('Macintosh');
   sound.listeners.clear();
+  sound.starts.clear();
+  sound.playing = false;
   setDraggedPreset(null);
   studio().replaceSong(createSong());
   studio().selectTrack(studio().song.tracks[0]!.id);
@@ -116,6 +130,15 @@ test('perder el foco o cambiar de patrón termina el trazo', () => {
   expect(studio().song.patterns[1]!.notes).toEqual([]);
   act(() => studio().undo());
   expect(notes()).toEqual([]);
+});
+
+test('Ctrl + clic solo hace de clic derecho en macOS', () => {
+  onSystem('Windows');
+  fireEvent.pointerDown(step('Melodía', 1), { button: 0, ctrlKey: true, pointerId: 1, clientX: at(1) });
+  fireEvent.pointerUp(step('Melodía', 1, es.grid.on), { pointerId: 1 });
+  onSystem('Macintosh');
+  fireEvent.pointerDown(step('Melodía', 2), { button: 0, ctrlKey: true, pointerId: 1, clientX: at(2) });
+  expect(starts(0)).toEqual([0]);
 });
 
 test('clic derecho quita y no pone', () => {
@@ -235,6 +258,76 @@ test('una pista que no admite el sonido lo dice y no deja soltar', () => {
   const row = button(es.grid.select('Melodía'));
   expect(fireEvent.dragOver(row, { dataTransfer })).toBe(true);
   expect(screen.getByText(es.grid.wrongSound)).toBeTruthy();
+});
+
+describe('la vista sigue al cabezal', () => {
+  /** 264 px de nombres y 240 para diez pasos; un tick es un px. */
+  const view = () => document.getElementById('patron')!;
+  const send = (tick: number, playing = true) =>
+    act(() => sound.listeners.forEach((l) => l({ tick, playing, scopes: [] } satisfies PlayerFrame)));
+  const start = () => sound.starts.forEach((l) => l({ playing: true }, { playing: false }));
+  const scrollTo = (left: number) => {
+    view().scrollLeft = left;
+    fireEvent.scroll(view());
+  };
+  beforeEach(() => {
+    act(() => studio().edit((song) => void (song.patterns[0]!.bars = 4)));
+    Object.defineProperty(view(), 'clientWidth', { value: 264 + 240 });
+    start();
+  });
+
+  test('pasa página al llegar al borde y vuelve al empezar otra vez', () => {
+    send(239);
+    expect(view().scrollLeft).toBe(0);
+    send(241);
+    expect(view().scrollLeft).toBe(217);
+    fireEvent.scroll(view());
+    send(460);
+    expect(view().scrollLeft).toBe(436);
+    send(1);
+    expect(view().scrollLeft).toBe(0);
+  });
+
+  test('parado no se mueve', () => {
+    send(900, false);
+    expect(view().scrollLeft).toBe(0);
+  });
+
+  test('desplazarla a mano la deja quieta hasta volver a reproducir', () => {
+    scrollTo(500);
+    send(10);
+    send(1200);
+    expect(view().scrollLeft).toBe(500);
+    start();
+    send(10);
+    expect(view().scrollLeft).toBe(0);
+  });
+
+  test('desplazarla en vertical no cuenta', () => {
+    view().scrollTop = 40;
+    fireEvent.scroll(view());
+    send(241);
+    expect(view().scrollLeft).toBe(217);
+  });
+
+  test('pintar pasos la deja quieta hasta volver a reproducir', () => {
+    const cell = step('Melodía', 3);
+    fireEvent.pointerDown(cell, { button: 0, pointerId: 1, clientX: at(3) });
+    send(300);
+    fireEvent.pointerUp(cell, { pointerId: 1 });
+    send(400);
+    expect(view().scrollLeft).toBe(0);
+    start();
+    send(400);
+    expect(view().scrollLeft).toBe(376);
+  });
+});
+
+test('con la canción sonando, poner un paso no tapa la pista', () => {
+  sound.playing = true;
+  fireEvent.click(step('Melodía', 1));
+  expect(starts(0)).toEqual([0]);
+  expect(sound.preview).not.toHaveBeenCalled();
 });
 
 test('el cabezal se mueve con la reproducción sin volver a dibujar', () => {

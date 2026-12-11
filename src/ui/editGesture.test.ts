@@ -1,6 +1,6 @@
 import { beforeEach, expect, test } from 'vitest';
 import { createStudioStore } from '../song/store';
-import { createEditGesture } from './editGesture';
+import { createEditGesture, gestureView } from './editGesture';
 
 let store: ReturnType<typeof createStudioStore>;
 let frames: (() => void)[];
@@ -23,7 +23,7 @@ beforeEach(() => {
       return frames.length;
     },
     cancel: () => void (frames = []),
-  });
+  }, 'pattern');
 });
 
 test('como mucho una edición por cuadro: la primera en el acto y la última al llegar el cuadro', () => {
@@ -65,6 +65,23 @@ test('fuera de un gesto no edita, y un cuadro atrasado no hace nada', () => {
   gesture.end();
   frame();
   expect(edits).toBe(1);
+});
+
+test('solo hay un gesto a la vez: empezar otro acaba el anterior', () => {
+  const other = createEditGesture(store, { request: () => 1, cancel: () => {} }, 'roll');
+  gesture.begin();
+  gesture.edit(bpm(100));
+  expect(gestureView()).toBe('pattern');
+  other.begin();
+  expect(gestureView()).toBe('roll');
+  expect(gesture.active()).toBe(false);
+  other.edit(bpm(110));
+  gesture.end();
+  expect(other.active()).toBe(true);
+  other.end();
+  expect(gestureView()).toBeNull();
+  s().undo();
+  expect(s().song.bpm).toBe(100);
 });
 
 test('empezar otro sin acabar el anterior los deja en dos pasos', () => {

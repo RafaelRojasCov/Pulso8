@@ -32,7 +32,7 @@ export function useRollScroll({ scroller, geometry, notes, basePitch, bottom }: 
     const height = view.clientHeight > 0 ? view.clientHeight - RULER_HEIGHT - bottom : USUAL_VIEW;
     view.scrollTop = (Math.min(...rows) + Math.max(...rows) - height) / 2;
     const first = notes.length > 0 ? tickToX(Math.min(...notes.map((n) => n.start)), geometry) : 0;
-    view.scrollLeft = first > view.clientWidth - KEYS_WIDTH - MARGIN ? first - MARGIN : 0;
+    view.scrollLeft = first > view.clientWidth - KEYS_WIDTH - MARGIN ? Math.max(0, first - MARGIN) : 0;
     // Solo al abrir: después, la vista es del usuario.
   }, []);
 

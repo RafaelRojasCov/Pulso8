@@ -1,9 +1,10 @@
-import { type KeyboardEvent, type RefObject, useLayoutEffect, useRef } from 'react';
+import { type KeyboardEvent, type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { createNote } from '../../song/factory';
 import { clampMove, moveNotes, nextNoteStart, removeNotes } from '../../song/notes';
 import { useStudio } from '../../song/store';
 import { type Note, type Pattern, TICKS_PER_STEP, type Track } from '../../song/types';
-import { tapNote } from '../notePreview';
+import { gestureView, useEditGesture } from '../editGesture';
+import { previewEdit } from '../notePreview';
 import { trackLanes } from './geometry';
 import { noteLength } from './rollView';
 
@@ -12,7 +13,6 @@ interface RollKeysOptions {
   track: Track;
   patternId: string;
   ticks: number;
-  notes: readonly Note[];
   velocity: number;
   selected: ReadonlySet<string>;
   onSelect: (ids: ReadonlySet<string>) => void;
@@ -20,8 +20,16 @@ interface RollKeysOptions {
 
 const OCTAVE = 12;
 
+/** Una flecha pulsada: las notas como estaban y cuánto se han movido desde entonces. */
+interface Held {
+  key: string;
+  group: Note[];
+  ticks: number;
+  pitch: number;
+}
+
 /** El teclado en el piano roll. Solo actúa con el foco dentro de él. */
-export function useRollKeys({ root, track, patternId, ticks, notes, velocity, selected, onSelect }: RollKeysOptions) {
+export function useRollKeys({ root, track, patternId, ticks, velocity, selected, onSelect }: RollKeysOptions) {
   /** Nota que debe recibir el foco en cuanto se dibuje. */
   const wanted = useRef<string | null>(null);
 
@@ -34,12 +42,15 @@ export function useRollKeys({ root, track, patternId, ticks, notes, velocity, se
     focusNote(id);
   });
 
+  const trackNotes = () =>
+    useStudio.getState().song.patterns.find((p) => p.id === patternId)?.notes.filter((n) => n.trackId === track.id) ?? [];
   const edit = (recipe: (pattern: Pattern) => void) =>
     useStudio.getState().edit((song) => {
       const pattern = song.patterns.find((p) => p.id === patternId);
       if (pattern) recipe(pattern);
     });
-  const inOrder = () => [...notes].sort((a, b) => a.start - b.start || b.pitch - a.pitch);
+  // Directas del almacén: al encadenar teclas, lo dibujado puede ir un paso por detrás.
+  const inOrder = () => [...trackNotes()].sort((a, b) => a.start - b.start || b.pitch - a.pitch);
   const chosen = () => inOrder().filter((n) => selected.has(n.id));
   const choose = (note: Note | undefined) => {
     if (!note) return false;
@@ -50,7 +61,7 @@ export function useRollKeys({ root, track, patternId, ticks, notes, velocity, se
 
   const add = () => {
     const last = chosen().at(-1);
-    const start = nextNoteStart(notes, chosen(), ticks);
+    const start = nextNoteStart(trackNotes(), chosen(), ticks);
     if (start === null) return;
     const base = track.kit ? useStudio.getState().selectedHit : track.basePitch;
     const note = createNote({
@@ -63,16 +74,41 @@ export function useRollKeys({ root, track, patternId, ticks, notes, velocity, se
     edit((pattern) => void pattern.notes.push(note));
     onSelect(new Set([note.id]));
     wanted.current = note.id;
-    tapNote(track.id, note.pitch, velocity);
+    previewEdit(track.id, note.pitch, velocity);
   };
 
-  const move = (dTicks: number, dPitch: number, focused: string | undefined) => {
-    const group = chosen();
-    const by = clampMove(group, dTicks, dPitch, trackLanes(track), ticks);
-    if (by.ticks === 0 && by.pitch === 0) return;
-    edit((pattern) => moveNotes(pattern, group, by.ticks, by.pitch));
+  const held = useRef<Held | null>(null);
+  const gesture = useEditGesture('roll', () => void (held.current = null));
+  /** Suelta la flecha pulsada: ahí acaba su paso de deshacer. */
+  const release = () => {
+    if (held.current === null) return;
+    held.current = null;
+    gesture.end();
+  };
+  useEffect(() => {
+    const onKeyUp = (event: globalThis.KeyboardEvent) => {
+      if (event.key === held.current?.key) release();
+    };
+    window.addEventListener('keyup', onKeyUp, true);
+    return () => window.removeEventListener('keyup', onKeyUp, true);
+  }, []);
+
+  const move = (key: string, dTicks: number, dPitch: number, focused: string | undefined) => {
+    if (held.current === null) {
+      gesture.begin();
+      held.current = { key, group: chosen(), ticks: 0, pitch: 0 };
+    }
+    const current = held.current;
+    const { group } = current;
+    const by = clampMove(group, current.ticks + dTicks, current.pitch + dPitch, trackLanes(track), ticks);
+    if (by.ticks === current.ticks && by.pitch === current.pitch) return;
     const heard = group.find((n) => n.id === focused) ?? group[0]!;
-    if (by.pitch !== 0) tapNote(track.id, heard.pitch + by.pitch, heard.velocity);
+    if (by.pitch !== current.pitch) previewEdit(track.id, heard.pitch + by.pitch, heard.velocity);
+    Object.assign(current, by);
+    gesture.edit((song) => {
+      const pattern = song.patterns.find((p) => p.id === patternId);
+      if (pattern) moveNotes(pattern, group, by.ticks, by.pitch);
+    });
     requestAnimationFrame(() =>
       root.current
         ?.querySelector(`[data-note="${CSS.escape(heard.id)}"]`)
@@ -80,12 +116,22 @@ export function useRollKeys({ root, track, patternId, ticks, notes, velocity, se
     );
   };
 
-  return (event: KeyboardEvent) => {
+  const onKeyDown = (event: KeyboardEvent) => {
+    const arrow = event.key.startsWith('Arrow');
+    // Con Cmd pulsado, macOS no avisa al soltar las demás teclas.
+    if (!event.repeat || event.metaKey || event.ctrlKey) release();
+    // Otro gesto ha empezado y ha terminado el de la flecha.
+    if (!gesture.active()) held.current = null;
     if (event.altKey) return;
+    // Mientras se arrastra con el ratón, el teclado espera: partiría el paso de deshacer.
+    if (gestureView() !== null && held.current === null) {
+      if (arrow) event.preventDefault();
+      return;
+    }
     if (event.metaKey || event.ctrlKey) {
       if (event.key.toLowerCase() !== 'a') return;
       event.preventDefault();
-      onSelect(new Set(notes.map((n) => n.id)));
+      onSelect(new Set(trackNotes().map((n) => n.id)));
       return;
     }
     const focused = (event.target as Element).closest<HTMLElement>('[data-note]')?.dataset.note;
@@ -108,24 +154,26 @@ export function useRollKeys({ root, track, patternId, ticks, notes, velocity, se
         break;
       case 'Delete':
       case 'Backspace':
-        if (any) {
+        if (any && !event.repeat) {
           edit((pattern) => removeNotes(pattern, selected));
           onSelect(new Set());
           root.current?.focus({ preventScroll: true });
         }
         break;
       case 'Enter':
-        add();
+        if (!event.repeat) add();
         break;
       case 'ArrowLeft':
       case 'ArrowRight':
       case 'ArrowUp':
       case 'ArrowDown': {
+        // Repetida sin empezar aquí: eligió una nota al pulsarla, o su gesto ya acabó.
+        if (event.repeat && held.current?.key !== event.key) break;
         const forward = event.key === 'ArrowRight' || event.key === 'ArrowDown';
         if (!any) choose(inOrder().at(forward ? 0 : -1));
-        else if (event.key === 'ArrowLeft') move(-TICKS_PER_STEP, 0, focused);
-        else if (event.key === 'ArrowRight') move(TICKS_PER_STEP, 0, focused);
-        else move(0, (event.key === 'ArrowUp' ? 1 : -1) * up * jump, focused);
+        else if (event.key === 'ArrowLeft') move(event.key, -TICKS_PER_STEP, 0, focused);
+        else if (event.key === 'ArrowRight') move(event.key, TICKS_PER_STEP, 0, focused);
+        else move(event.key, 0, (event.key === 'ArrowUp' ? 1 : -1) * up * jump, focused);
         break;
       }
       default:
@@ -133,4 +181,6 @@ export function useRollKeys({ root, track, patternId, ticks, notes, velocity, se
     }
     event.preventDefault();
   };
+
+  return { onKeyDown, release };
 }

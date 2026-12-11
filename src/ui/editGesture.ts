@@ -10,6 +10,17 @@ interface Frames {
   cancel(id: number): void;
 }
 
+/** Dónde ocurre un gesto. */
+export type GestureView = 'pattern' | 'roll';
+
+/** El gesto en curso: solo hay uno a la vez, porque todos comparten el paso de deshacer. */
+let current: { view: GestureView; end(): void } | null = null;
+
+/** Dónde hay un gesto en curso, si lo hay. */
+export function gestureView(): GestureView | null {
+  return current?.view ?? null;
+}
+
 const browserFrames: Frames = {
   request: (run) => requestAnimationFrame(run),
   cancel: (id) => cancelAnimationFrame(id),
@@ -23,6 +34,7 @@ const browserFrames: Frames = {
 export function createEditGesture(
   studio: Pick<StoreApi<StudioState>, 'getState'> = useStudio,
   frames: Frames = browserFrames,
+  view: GestureView = 'pattern',
 ) {
   let active = false;
   let pending: Recipe | null = null;
@@ -46,13 +58,17 @@ export function createEditGesture(
     frame = null;
     flush();
     active = false;
+    if (current === self) current = null;
     studio.getState().endGesture();
   };
+
+  const self = { view, end };
 
   return {
     active: () => active,
     begin(): void {
-      end();
+      current?.end();
+      current = self;
       active = true;
       studio.getState().beginGesture();
     },
@@ -70,8 +86,8 @@ export function createEditGesture(
 export type EditGesture = ReturnType<typeof createEditGesture>;
 
 /** El gesto de un componente: acaba si el componente se va o la ventana pierde el foco. */
-export function useEditGesture(onInterrupt: () => void): EditGesture {
-  const [gesture] = useState(() => createEditGesture());
+export function useEditGesture(view: GestureView, onInterrupt: () => void): EditGesture {
+  const [gesture] = useState(() => createEditGesture(useStudio, browserFrames, view));
   const interrupt = useRef(onInterrupt);
   useEffect(() => {
     interrupt.current = onInterrupt;

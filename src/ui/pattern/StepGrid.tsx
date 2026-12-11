@@ -3,7 +3,8 @@ import { es } from '../../i18n/es';
 import { NEW_VELOCITY, setStep } from '../../song/steps';
 import { isDrumKind, type Track } from '../../song/types';
 import { useEditGesture } from '../editGesture';
-import { tapNote } from '../notePreview';
+import { isSecondaryClick } from '../keys';
+import { previewEdit } from '../notePreview';
 import { STEPS_PER_BEAT } from './layout';
 
 const t = es.grid;
@@ -39,7 +40,7 @@ const STATES: Record<string, string> = { '#': t.on, x: t.silent, '.': t.off };
 export const StepGrid = memo(
   function StepGrid({ track, patternId, hit, name, marks, stepsPerBar, stepWidth, color, dimmed, onTouch }: StepGridProps) {
     const stroke = useRef<Stroke | null>(null);
-    const gesture = useEditGesture(() => void (stroke.current = null));
+    const gesture = useEditGesture('pattern', () => void (stroke.current = null));
     const [tabStop, setTabStop] = useState(0);
     const steps = marks.length;
 
@@ -54,7 +55,7 @@ export const StepGrid = memo(
       stroke.current = { pointerId, on, last: step, steps: new Set([step]) };
       gesture.begin();
       paint(stroke.current);
-      if (on) tapNote(track.id, isDrumKind(track.kind) ? (hit ?? 0) : track.basePitch, NEW_VELOCITY);
+      if (on) previewEdit(track.id, isDrumKind(track.kind) ? (hit ?? 0) : track.basePitch, NEW_VELOCITY);
     };
     const end = () => {
       stroke.current = null;
@@ -63,7 +64,7 @@ export const StepGrid = memo(
 
     const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
       const cell = (event.target as Element).closest<HTMLElement>('[data-step]');
-      const erase = event.button === 2 || (event.button === 0 && event.ctrlKey);
+      const erase = isSecondaryClick(event);
       if (!cell || stroke.current || (event.button !== 0 && !erase)) return;
       event.currentTarget.setPointerCapture?.(event.pointerId);
       const step = Number(cell.dataset.step);

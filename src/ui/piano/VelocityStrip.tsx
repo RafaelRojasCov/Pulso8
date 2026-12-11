@@ -30,7 +30,7 @@ interface VelocityStripProps {
 /** La fuerza de cada nota, en barras que se arrastran. */
 export function VelocityStrip({ track, patternId, notes, selected, pixelsPerTick, color }: VelocityStripProps) {
   const drag = useRef<{ pointerId: number; grabbed: Note; originals: Note[] } | null>(null);
-  const gesture = useEditGesture(() => void (drag.current = null));
+  const gesture = useEditGesture('roll', () => void (drag.current = null));
 
   if (!hasVelocity(track)) {
     return (

@@ -10,7 +10,7 @@ import { type DrumHit, isDrumKind, type Note, type Track } from '../../song/type
 import { IconButton, ON } from '../components/Button';
 import { KindGlyph } from '../components/KindGlyph';
 import { Tooltip } from '../components/Tooltip';
-import { tapNote } from '../notePreview';
+import { previewEdit } from '../notePreview';
 import { DRUM_HEIGHT, HEAD_WIDTH, TRACK_HEIGHT } from './layout';
 import { MiniRoll } from './MiniRoll';
 import { Scope } from './Scope';
@@ -49,7 +49,7 @@ function select(trackId: string, hit?: number) {
 function drop(presetId: string, onlyThisPattern: boolean, track: Track, hit?: number) {
   if (!applyPreset(presetId, { trackId: track.id, hit, onlyThisPattern })) return;
   select(track.id, hit);
-  tapNote(track.id, track.kit ? (hit ?? useStudio.getState().selectedHit) : track.basePitch);
+  previewEdit(track.id, track.kit ? (hit ?? useStudio.getState().selectedHit) : track.basePitch);
 }
 
 /** Una pista: su nombre y controles y, al lado, sus pasos. Las de batería llevan una fila por golpe. */
@@ -149,7 +149,7 @@ function HitRow({ track, hit, row, notes, color, dimmed, layout, onOpenRoll }: H
             selected={selected}
             onSelect={() => {
               select(track.id, row);
-              tapNote(track.id, row);
+              previewEdit(track.id, row);
             }}
           >
             <span className="w-5 shrink-0" />
@@ -266,7 +266,7 @@ function AddHit({ track }: { track: Track }) {
     const row = addHit(track.id, presetId);
     if (row === null) return;
     select(track.id, row);
-    tapNote(track.id, row);
+    previewEdit(track.id, row);
   };
   const full = !canAddHit(track);
   const { over, refused, handlers } = usePresetDrop(track, (presetId) => add(presetId));

@@ -4,7 +4,8 @@ import { clampMove, moveNotes, removeNotes, resizeNotes } from '../../song/notes
 import { useStudio } from '../../song/store';
 import { type Note, type Pattern, TICKS_PER_STEP } from '../../song/types';
 import { useEditGesture } from '../editGesture';
-import { tapNote } from '../notePreview';
+import { isMac, isSecondaryClick } from '../keys';
+import { previewEdit } from '../notePreview';
 import { pitchToY, type RollGeometry, snap, snapDown, tickToX, xToTick, yToPitch } from './geometry';
 import { KEYS_WIDTH, RULER_HEIGHT } from './layout';
 import { noteLength } from './rollView';
@@ -66,7 +67,7 @@ export function useRollPointer({ scroller, lanes, geometry, trackId, patternId, 
     cancelAnimationFrame(scrolling.current);
     setMarquee(null);
   };
-  const gesture = useEditGesture(reset);
+  const gesture = useEditGesture('roll', reset);
 
   const trackNotes = () =>
     useStudio.getState().song.patterns.find((p) => p.id === patternId)?.notes.filter((n) => n.trackId === trackId) ?? [];
@@ -97,7 +98,7 @@ export function useRollPointer({ scroller, lanes, geometry, trackId, patternId, 
         const by = clampMove(originals, wanted, steps, geometry.lanes, ticks, grid);
         const pitch = grabbed.pitch + by.pitch;
         edit((pattern) => moveNotes(pattern, originals, by.ticks, by.pitch));
-        if (pitch !== current.pitch) tapNote(trackId, pitch, grabbed.velocity);
+        if (pitch !== current.pitch) previewEdit(trackId, pitch, grabbed.velocity);
         current.pitch = pitch;
         break;
       }
@@ -194,7 +195,7 @@ export function useRollPointer({ scroller, lanes, geometry, trackId, patternId, 
       pattern.notes.push({ ...note });
     });
     onSelect(new Set([note.id]));
-    tapNote(trackId, note.pitch, note.velocity);
+    previewEdit(trackId, note.pitch, note.velocity);
   };
 
   const onPointerDown = (event: PointerEvent) => {
@@ -203,7 +204,7 @@ export function useRollPointer({ scroller, lanes, geometry, trackId, patternId, 
     const id = target.closest<HTMLElement>('[data-note]')?.dataset.note;
     const note = trackNotes().find((n) => n.id === id);
 
-    if (event.button === 2 || (event.button === 0 && event.ctrlKey)) {
+    if (isSecondaryClick(event)) {
       if (!note) return;
       useStudio.getState().edit((song) => {
         const pattern = song.patterns.find((p) => p.id === patternId);
@@ -213,7 +214,8 @@ export function useRollPointer({ scroller, lanes, geometry, trackId, patternId, 
     }
     if (event.button !== 0) return;
 
-    if (event.shiftKey) {
+    // Fuera de macOS, Ctrl + clic también elige varias; en macOS es el clic derecho.
+    if (event.shiftKey || (!isMac() && event.ctrlKey)) {
       if (!note) {
         start(event, { kind: 'select', base: selected });
         return;

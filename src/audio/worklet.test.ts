@@ -102,4 +102,14 @@ describe('pulso8-worklet.js', () => {
     expect(p.process([], [out])).toBe(true);
     expect(out[0]!.every((s) => s === 1)).toBe(true); // ya no escribe
   });
+
+  test('con una frecuencia que el motor no admite, avisa en vez de sonar a otra velocidad', async () => {
+    for (const rate of [22050, 384000]) {
+      const p = loadProcessor(rate);
+      p.port.onmessage({ data: { type: 'init', bytes: wasm } });
+      await tick();
+      expect(p.port.posted.map((m) => m.type)).toEqual(['error']);
+      expect(p.port.posted[0]).toMatchObject({ kind: 'engine' });
+    }
+  });
 });

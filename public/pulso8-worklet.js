@@ -10,6 +10,9 @@ const TRACKS = 5;
 const SCOPE_LEN = 256;
 const FRAMES_PER_SECOND = 60;
 const MAX_FRAMES = 1024;
+/** Frecuencias que el motor admite (ver `Engine::new`): fuera de ellas sonaría a otra velocidad. */
+const MIN_RATE = 32000;
+const MAX_RATE = 192000;
 
 class Pulso8Processor extends AudioWorkletProcessor {
   constructor() {
@@ -57,6 +60,9 @@ class Pulso8Processor extends AudioWorkletProcessor {
 
   async init(bytes) {
     try {
+      if (!(sampleRate >= MIN_RATE && sampleRate <= MAX_RATE)) {
+        throw new Error('frecuencia no admitida: ' + sampleRate);
+      }
       const { instance } = await WebAssembly.instantiate(bytes, {});
       const x = instance.exports;
       x.p8_init(sampleRate);

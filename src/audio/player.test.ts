@@ -1,6 +1,6 @@
 import { describe, expect, test } from 'vitest';
 import { es } from '../i18n/es';
-import { type ContextLike, type NodeLike, Player, type PlayerDeps } from './player';
+import { type ContextLike, type NodeLike, openAudioContext, Player, type PlayerDeps } from './player';
 
 interface Fakes {
   deps: PlayerDeps;
@@ -220,5 +220,58 @@ describe('Player', () => {
     player.play();
     await player.start();
     expect(fakes.contexts).toHaveLength(1);
+  });
+});
+
+describe('frecuencia del contexto de audio', () => {
+  /** Un AudioContext falso que, sin pedir frecuencia, toma la del dispositivo. */
+  function device(rate: number) {
+    const made: Array<{ options: AudioContextOptions; closed: boolean; sampleRate: number }> = [];
+    class Ctor {
+      sampleRate: number;
+      record: (typeof made)[number];
+      constructor(options: AudioContextOptions = {}) {
+        this.sampleRate = options.sampleRate ?? rate;
+        this.record = { options, closed: false, sampleRate: this.sampleRate };
+        made.push(this.record);
+      }
+      close() {
+        this.record.closed = true;
+        return Promise.resolve();
+      }
+    }
+    return { Ctor: Ctor as unknown as typeof AudioContext, made };
+  }
+
+  test.each([44100, 48000, 96000])('a %i Hz usa la del dispositivo', (rate) => {
+    const { Ctor, made } = device(rate);
+    const context = openAudioContext(Ctor) as unknown as { sampleRate: number };
+    expect(context.sampleRate).toBe(rate);
+    expect(made).toHaveLength(1);
+    expect(made[0]!.options.sampleRate).toBeUndefined();
+  });
+
+  test.each([8000, 16000, 22050, 24000, 384000])(
+    'a %i Hz, fuera de lo que admite el motor, pide 48 kHz (si no, sonaría a otra velocidad y altura)',
+    (rate) => {
+      const { Ctor, made } = device(rate);
+      const context = openAudioContext(Ctor) as unknown as { sampleRate: number };
+      expect(context.sampleRate).toBe(48000);
+      expect(made.map((m) => m.options.sampleRate)).toEqual([undefined, 48000]);
+      // El primero no se queda abierto.
+      expect(made[0]!.closed).toBe(true);
+    },
+  );
+
+  test('si el navegador no admite 48 kHz, no hay audio en vez de un audio equivocado', () => {
+    const fake = device(22050);
+    const Refusing = class extends (fake.Ctor as unknown as new (o?: AudioContextOptions) => object) {
+      constructor(options: AudioContextOptions = {}) {
+        if (options.sampleRate !== undefined) throw new Error('NotSupportedError');
+        super(options);
+      }
+    } as unknown as typeof AudioContext;
+    expect(openAudioContext(Refusing)).toBeNull();
+    expect(fake.made[0]!.closed).toBe(true);
   });
 });

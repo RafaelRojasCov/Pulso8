@@ -37,13 +37,35 @@ export interface PlayerDeps {
   fetchBytes(url: string): Promise<ArrayBuffer>;
 }
 
+/** Frecuencias con las que el motor suena bien (ver `Engine::new`); fuera de ellas recorta la suya. */
+export const ENGINE_MIN_RATE = 32_000;
+export const ENGINE_MAX_RATE = 192_000;
+/** Lo que se pide si el dispositivo está fuera de ese rango; el navegador convierte a la del dispositivo. */
+const FALLBACK_RATE = 48_000;
+
+/**
+ * Un AudioContext a la frecuencia del dispositivo si el motor la admite; si no, a 48 kHz. El
+ * worklet corre a la frecuencia del contexto, y un motor a otra distinta sonaría a otra velocidad y
+ * altura. Si el navegador no admite 48 kHz, null: mejor sin audio que con el audio equivocado.
+ */
+export function openAudioContext(Ctor: typeof AudioContext): AudioContext | null {
+  const native = new Ctor({ latencyHint: 'interactive' });
+  if (native.sampleRate >= ENGINE_MIN_RATE && native.sampleRate <= ENGINE_MAX_RATE) return native;
+  native.close().catch(() => {});
+  try {
+    return new Ctor({ latencyHint: 'interactive', sampleRate: FALLBACK_RATE });
+  } catch {
+    return null;
+  }
+}
+
 const browserDeps: PlayerDeps = {
   createContext() {
     const Ctor: typeof AudioContext | undefined =
       globalThis.AudioContext ??
       (globalThis as unknown as { webkitAudioContext?: typeof AudioContext }).webkitAudioContext;
     if (!Ctor || typeof AudioWorkletNode === 'undefined') return null;
-    return new Ctor({ latencyHint: 'interactive' }) as unknown as ContextLike;
+    return openAudioContext(Ctor) as unknown as ContextLike | null;
   },
   createNode(context) {
     return new AudioWorkletNode(context as unknown as AudioContext, 'pulso8-processor', {

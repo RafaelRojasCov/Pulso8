@@ -1,19 +1,19 @@
 # Pulso8: estudio de música de 8 bits
 
 **Fecha:** 11 de diciembre de 2026
-**Estado:** aprobado por Rafael el 11 de diciembre de 2026
+**Estado:** aprobado por el usuario el 11 de diciembre de 2026
 **Nombre:** «Pulso8» es provisional
 
-> Las decisiones marcadas con **[propuesta]** son de Claude y se pueden cambiar. Las marcadas con **[Rafael]** las pidió o eligió el usuario.
+> Las decisiones marcadas con **[propuesta]** son de Claude y se pueden cambiar. Las marcadas con **[usuario]** las pidió o eligió el usuario.
 
 ## 1. Qué es y para qué
 
-Una aplicación para componer pistas musicales de 8 bits para juegos retro, con la forma de trabajar de FL Studio: patrones, piano roll, playlist y mezclador. **[Rafael]**
+Una aplicación para componer pistas musicales de 8 bits para juegos retro, con la forma de trabajar de FL Studio: patrones, piano roll, playlist y mezclador. **[usuario]**
 
-- La música se usará en **juegos modernos** (Unity, Godot, web), no en una consola NES real. **[Rafael]**
-- Funciona en **macOS, Windows, Linux y web**. **[Rafael]**
-- La interfaz es **moderna, intuitiva y fácil de usar**. **[Rafael]**
-- Stack: Tauri, Rust, TypeScript, React, Tailwind CSS, Motion y Lucide. **[Rafael]**
+- La música se usará en **juegos modernos** (Unity, Godot, web), no en una consola NES real. **[usuario]**
+- Funciona en **macOS, Windows, Linux y web**. **[usuario]**
+- La interfaz es **moderna, intuitiva y fácil de usar**. **[usuario]**
+- Stack: Tauri, Rust, TypeScript, React, Tailwind CSS, Motion y Lucide. **[usuario]**
 
 ## 2. Objetivos y límites
 
@@ -47,7 +47,7 @@ Una aplicación para componer pistas musicales de 8 bits para juegos retro, con 
 | **B. Motor nativo:** Rust nativo en escritorio y WebAssembly en web | Menor retardo al tocar en vivo | Dos salidas de audio que sincronizar y probar |
 | **C. TypeScript:** audio del navegador | Rápido de empezar | Habría que programar igualmente el sonido NES; Rust casi no se usaría |
 
-**Elegido: A [Rafael].** La música se compone con patrones y piano roll, donde el pequeño retardo no se nota. El motor queda separado de la salida de audio, así que se puede añadir la B en un sistema concreto sin rehacerlo.
+**Elegido: A [usuario].** La música se compone con patrones y piano roll, donde el pequeño retardo no se nota. El motor queda separado de la salida de audio, así que se puede añadir la B en un sistema concreto sin rehacerlo.
 
 **Riesgo conocido:** no hay datos fiables sobre este tipo de audio en Tauri para Linux. Se prueba primero (fase 0).
 

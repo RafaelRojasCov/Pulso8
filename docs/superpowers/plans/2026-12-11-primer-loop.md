@@ -64,7 +64,7 @@
 - [ ] **Paso 2:** crear el proyecto Vite + React + TypeScript con Tailwind (`@tailwindcss/vite`) y Tauri 2, identificador `app.pulso8.studio`, ventana de 1280 × 800 con mínimo 1280 × 720. CSP con `script-src 'self' 'wasm-unsafe-eval'`.
 - [ ] **Paso 3:** motor desechable: pulso al 25 % en arpegio Do-Mi-Sol más ruido. El worklet recibe los **bytes** del `.wasm` por mensaje y los compila dentro, porque enviar el módulo ya compilado no es fiable en todos los navegadores.
 - [ ] **Paso 4:** `AudioSpike` muestra un botón «Reproducir», los segundos transcurridos y la deriva en ms entre `performance.now()` y `AudioContext.currentTime`.
-- [ ] **Paso 5:** ejecutar 5 minutos en web y en `pnpm tauri dev`. **Pasa si** la deriva queda por debajo de 20 ms y Rafael no oye cortes. Si falla en Tauri, parar y replantear con el enfoque B.
+- [ ] **Paso 5:** ejecutar 5 minutos en web y en `pnpm tauri dev`. **Pasa si** la deriva queda por debajo de 20 ms y el usuario no oye cortes. Si falla en Tauri, parar y replantear con el enfoque B.
 - [ ] **Paso 6:** commit `feat: esqueleto y prueba de audio`.
 
 ### Task 2: Canales del chip
@@ -361,5 +361,5 @@ test('patrón vacío o todo silenciado → error "nothing-to-export", sin archiv
 - [ ] **Paso 2:** accesibilidad: recorrido con teclado, contraste AA y movimiento reducido.
 - [ ] **Paso 3:** rendimiento: en un minuto de reproducción en este Mac, el motor usa menos del 25 % del tiempo de audio.
 - [ ] **Paso 4:** `pnpm tauri build` genera la app de macOS; se abre y completa el mismo recorrido a mano.
-- [ ] **Paso 5:** Rafael escucha el ejemplo y el loop exportado, y hace la prueba de los 10 minutos.
+- [ ] **Paso 5:** el usuario escucha el ejemplo y el loop exportado, y hace la prueba de los 10 minutos.
 - [ ] **Paso 6:** `cargo test && pnpm test && pnpm e2e` → todo pasa. Commit `test: recorrido completo`.

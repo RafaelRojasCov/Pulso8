@@ -218,3 +218,30 @@ test('si el dueño pierde el foco mientras suena, se apaga', () => {
   act(() => void vi.advanceTimersByTime(401));
   expect(sound.previewOff).toHaveBeenCalledTimes(1);
 });
+
+test('la batería se reparte en apartados con título, y cada sonido está en su apartado', () => {
+  for (const [key, title] of Object.entries(es.sounds.groups)) {
+    const list = screen.getByRole('list', { name: title });
+    const expected = PRESETS.filter((p) => p.group === key).map((p) => p.instrument.name);
+    expect(expected.length, key).toBeGreaterThan(0);
+    expect(within(list).getAllByRole('button', { name: (n) => expected.includes(n) }).length, key).toBe(expected.length);
+  }
+  expect(within(screen.getByRole('list', { name: es.sounds.groups.toms! })).getByRole('button', { name: 'Timbal' })).toBeTruthy();
+});
+
+test('un golpe nuevo de ruido se pone en el golpe elegido de la pista de ruido', () => {
+  const noise = studio().song.tracks[3]!;
+  act(() => studio().selectTrack(noise.id));
+  fireEvent.doubleClick(item('Crash'));
+  expect(studio().song.tracks[3]!.kit![0]!).toMatchObject({ name: 'Crash', pitch: preset('Crash').pitch });
+  expect(studio().song.tracks[3]!.kit![0]!.instrument.volume).toEqual(preset('Crash').instrument.volume);
+  // Los de samples no caben en el ruido.
+  fireEvent.doubleClick(item('Cencerro'));
+  expect(studio().song.tracks[3]!.kit![0]!.name).toBe('Crash');
+});
+
+test('un golpe nuevo de samples se escucha en la pista de samples', () => {
+  fireEvent.pointerDown(item('Cencerro'));
+  expect(sound.preview.mock.calls.at(-1)![0]).toBe(studio().song.tracks[4]!.id);
+  expect(sound.preview.mock.calls.at(-1)![1]).toBe(preset('Cencerro').pitch);
+});

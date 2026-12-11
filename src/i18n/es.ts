@@ -158,6 +158,14 @@ export const es = {
       bateria: 'Batería',
       efectos: 'Efectos',
     },
+    /** Apartados de la batería. */
+    groups: {
+      bombos: 'Bombos',
+      cajas: 'Cajas y rimshots',
+      toms: 'Toms y timbales',
+      platillos: 'Hi-hats y platillos',
+      percusion: 'Palmas y percusión',
+    } as Record<string, string>,
     /** Qué recibirá el sonido elegido: la pista y, en batería, el golpe. */
     target: (track: string, hit?: string) => (hit ? `Para: ${track} · ${hit}` : `Para: ${track}`),
     use: 'Usar',

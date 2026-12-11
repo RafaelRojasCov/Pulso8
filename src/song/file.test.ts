@@ -1,0 +1,105 @@
+import { describe, expect, test } from 'vitest';
+import { createNote, createSong } from './factory';
+import { parseSong, serializeSong } from './file';
+import type { Song } from './types';
+
+function sample(): Song {
+  const song = createSong();
+  const [a, , , noise] = song.tracks;
+  song.patterns[0]!.notes.push(
+    createNote({ trackId: a!.id, start: 0, length: 24, pitch: 72 }),
+    createNote({ trackId: noise!.id, start: 24, length: 24, pitch: 1 }),
+  );
+  song.patterns[0]!.overrides[a!.id] = { ...a!.instrument!, id: 'own', name: 'Propio' };
+  return song;
+}
+
+/** Texto de una canción válida estropeada a mano: `change` puede escribir valores imposibles con `as never`. */
+function broken(change: (song: Song) => void): string {
+  const song = sample();
+  change(song);
+  return serializeSong(song);
+}
+
+const DAMAGED = { ok: false, reason: 'damaged' } as const;
+
+describe('parseSong', () => {
+  test('serializar y leer devuelve la misma canción', () => {
+    const song = sample();
+    expect(parseSong(serializeSong(song))).toEqual({ ok: true, song });
+  });
+
+  test('JSON roto → damaged; version 2 → newer', () => {
+    expect(parseSong('{"format":')).toEqual(DAMAGED);
+    expect(parseSong('')).toEqual(DAMAGED);
+    expect(parseSong(broken((s) => (s.version = 2 as never)))).toEqual({ ok: false, reason: 'newer' });
+    expect(parseSong(broken((s) => (s.version = 7.5 as never)))).toEqual({ ok: false, reason: 'newer' });
+    expect(parseSong(broken((s) => (s.version = '2' as never)))).toEqual(DAMAGED);
+    expect(parseSong(broken((s) => (s.version = 0 as never)))).toEqual(DAMAGED);
+    expect(parseSong(broken((s) => (s.format = 'otro' as never)))).toEqual(DAMAGED);
+  });
+
+  test('nunca lanza, sea cual sea el texto', () => {
+    const texts = ['null', '1', '[]', '"x"', '{}', 'true', '{"format":"pulso8"}', '{"format":"pulso8","version":1,"tracks":5}'];
+    for (const text of texts) expect(parseSong(text)).toEqual(DAMAGED);
+  });
+
+  const cases: [string, (s: Song) => void][] = [
+    ['nota con pitch 200', (s) => (s.patterns[0]!.notes[0]!.pitch = 200)],
+    ['nota con inicio negativo', (s) => (s.patterns[0]!.notes[0]!.start = -1)],
+    ['nota con inicio fraccionario', (s) => (s.patterns[0]!.notes[0]!.start = 1.5)],
+    ['nota de duración 0', (s) => (s.patterns[0]!.notes[0]!.length = 0)],
+    ['nota con fuerza 16', (s) => (s.patterns[0]!.notes[0]!.velocity = 16)],
+    ['nota de una pista que no existe', (s) => (s.patterns[0]!.notes[0]!.trackId = 'zzz')],
+    ['ids de nota repetidos', (s) => (s.patterns[0]!.notes[1]!.id = s.patterns[0]!.notes[0]!.id)],
+    ['bpm 59', (s) => (s.bpm = 59)],
+    ['bpm 241', (s) => (s.bpm = 241)],
+    ['compás 5', (s) => (s.beatsPerBar = 5 as never)],
+    ['sin patrones', (s) => (s.patterns = [])],
+    ['129 patrones', (s) => (s.patterns = Array.from({ length: 129 }, (_, i) => ({ ...s.patterns[0]!, id: `p${i}` })))],
+    ['patrón con 0 compases', (s) => (s.patterns[0]!.bars = 0)],
+    ['patrón con 17 compases', (s) => (s.patterns[0]!.bars = 17)],
+    ['patrón con 1.5 compases', (s) => (s.patterns[0]!.bars = 1.5)],
+    ['ids de patrón repetidos', (s) => void s.patterns.push({ ...s.patterns[0]! })],
+    ['8193 notas', (s) => (s.patterns[0]!.notes = Array.from({ length: 8193 }, (_, i) => ({ ...s.patterns[0]!.notes[0]!, id: `n${i}` })))],
+    ['cuatro pistas', (s) => void s.tracks.pop()],
+    ['pistas en otro orden', (s) => void s.tracks.reverse()],
+    ['ids de pista repetidos', (s) => (s.tracks[1]!.id = s.tracks[0]!.id)],
+    ['pulso sin instrumento', (s) => (s.tracks[0]!.instrument = null)],
+    ['pulso con kit', (s) => (s.tracks[0]!.kit = s.tracks[3]!.kit)],
+    ['ruido con instrumento', (s) => (s.tracks[3]!.instrument = s.tracks[0]!.instrument)],
+    ['ruido sin kit', (s) => (s.tracks[3]!.kit = null)],
+    ['kit vacío', (s) => (s.tracks[3]!.kit = [])],
+    ['kit de 9 golpes', (s) => (s.tracks[3]!.kit = Array.from({ length: 9 }, (_, i) => ({ ...s.tracks[3]!.kit![0]!, id: `h${i}` })))],
+    ['golpe con altura 16', (s) => (s.tracks[3]!.kit![0]!.pitch = 16)],
+    ['instrumento de otro tipo', (s) => (s.tracks[0]!.instrument!.kind = 'triangle')],
+    ['volumen de pista 16', (s) => (s.tracks[0]!.volume = 16)],
+    ['secuencia de 33 valores', (s) => (s.tracks[0]!.instrument!.volume.values = new Array<number>(33).fill(1))],
+    ['secuencia con valor fraccionario', (s) => (s.tracks[0]!.instrument!.volume.values = [1.5])],
+    ['loop fuera de la secuencia', (s) => (s.tracks[0]!.instrument!.volume.loop = 1)],
+    ['release -2', (s) => (s.tracks[0]!.instrument!.volume.release = -2)],
+    ['override de una pista que no existe', (s) => (s.patterns[0]!.overrides.zzz = s.tracks[0]!.instrument!)],
+    ['override de otro tipo', (s) => (s.patterns[0]!.overrides[s.tracks[0]!.id]!.kind = 'noise')],
+    ['escala desconocida', (s) => (s.scale.kind = 'lidia' as never)],
+    ['salida desconocida', (s) => (s.output = 'hifi' as never)],
+  ];
+  test.each(cases)('%s → damaged', (_name, change) => {
+    expect(parseSong(broken(change))).toEqual(DAMAGED);
+  });
+
+  test('los campos extra se ignoran y no se conservan', () => {
+    const song = sample();
+    const text = serializeSong(song).replace('"title"', '"extra":1,"title"').replace('"bars"', '"extra":2,"bars"');
+    expect(text.match(/"extra"/g)).toHaveLength(2);
+    const result = parseSong(text);
+    expect(result).toEqual({ ok: true, song });
+    expect(result.ok && serializeSong(result.song)).not.toContain('extra');
+  });
+
+  test('un id "__proto__" en overrides no contamina nada', () => {
+    const song = sample();
+    const text = serializeSong(song).replace('"overrides":{', '"overrides":{"__proto__":{},');
+    expect(parseSong(text)).toEqual(DAMAGED);
+    expect(({} as Record<string, unknown>).kind).toBeUndefined();
+  });
+});

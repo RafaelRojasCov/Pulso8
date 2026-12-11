@@ -1,0 +1,145 @@
+import { describe, expect, test } from 'vitest';
+import { createNote, createPattern, createSong } from './factory';
+import { MAX_HISTORY, createStudioStore } from './store';
+
+function setup() {
+  const store = createStudioStore();
+  const s = () => store.getState();
+  const addNote = (start: number) =>
+    s().edit((song) => {
+      song.patterns[0]!.notes.push(createNote({ trackId: song.tracks[0]!.id, start, length: 24, pitch: 60 }));
+    });
+  return { store, s, addNote };
+}
+
+describe('historial', () => {
+  test('deshacer y rehacer', () => {
+    const { s, addNote } = setup();
+    addNote(0);
+    addNote(24);
+    expect(s().song.patterns[0]!.notes).toHaveLength(2);
+    s().undo();
+    expect(s().song.patterns[0]!.notes).toHaveLength(1);
+    s().redo();
+    expect(s().song.patterns[0]!.notes).toHaveLength(2);
+    expect([s().canUndo, s().canRedo]).toEqual([true, false]);
+  });
+
+  test('una edición que no cambia nada no deja paso', () => {
+    const { s } = setup();
+    s().edit((song) => {
+      song.title = song.title;
+    });
+    s().edit(() => {});
+    expect(s().canUndo).toBe(false);
+    expect(s().dirty).toBe(false);
+  });
+
+  test('una edición nueva borra lo rehacible', () => {
+    const { s, addNote } = setup();
+    addNote(0);
+    s().undo();
+    expect(s().canRedo).toBe(true);
+    addNote(48);
+    expect(s().canRedo).toBe(false);
+    s().redo();
+    expect(s().song.patterns[0]!.notes.map((n) => n.start)).toEqual([48]);
+  });
+
+  test('deshacer llega a 200 pasos', () => {
+    const { s, addNote } = setup();
+    for (let i = 0; i < MAX_HISTORY + 20; i++) addNote(i);
+    let undone = 0;
+    while (s().canUndo) {
+      s().undo();
+      undone++;
+    }
+    expect(undone).toBe(200);
+    expect(s().song.patterns[0]!.notes).toHaveLength(20);
+  });
+
+  test('un arrastre es un solo paso', () => {
+    const { s, addNote } = setup();
+    addNote(0);
+    s().beginGesture();
+    for (let i = 1; i <= 10; i++) {
+      s().edit((song) => {
+        song.patterns[0]!.notes[0]!.start = i * 24;
+      });
+    }
+    expect(s().song.patterns[0]!.notes[0]!.start).toBe(240);
+    s().endGesture();
+    s().undo();
+    expect(s().song.patterns[0]!.notes[0]!.start).toBe(0);
+    s().undo();
+    expect(s().song.patterns[0]!.notes).toHaveLength(0);
+  });
+
+  test('un arrastre que no cambia nada no deja paso', () => {
+    const { s } = setup();
+    s().beginGesture();
+    s().endGesture();
+    expect(s().canUndo).toBe(false);
+  });
+});
+
+describe('dirty', () => {
+  test('deshacer hasta lo guardado deja la canción limpia', () => {
+    const { s, addNote } = setup();
+    expect(s().dirty).toBe(false);
+    addNote(0);
+    expect(s().dirty).toBe(true);
+    s().markSaved();
+    expect(s().dirty).toBe(false);
+    addNote(24);
+    expect(s().dirty).toBe(true);
+    s().undo();
+    expect(s().dirty).toBe(false);
+    s().undo();
+    expect(s().dirty).toBe(true);
+    s().redo();
+    expect(s().dirty).toBe(false);
+  });
+
+  test('replaceSong borra el historial y deja limpio', () => {
+    const { s, addNote } = setup();
+    addNote(0);
+    const other = createSong();
+    s().replaceSong(other);
+    expect(s().song).toBe(other);
+    expect([s().dirty, s().canUndo, s().canRedo]).toEqual([false, false, false]);
+    s().undo();
+    expect(s().song).toBe(other);
+  });
+});
+
+describe('selección', () => {
+  test('siempre apunta a una pista y un patrón que existen', () => {
+    const { s } = setup();
+    const second = createPattern('Patrón 2', 2);
+    s().edit((song) => {
+      song.patterns.push(second);
+    });
+    s().selectPattern(second.id);
+    expect(s().selectedPatternId).toBe(second.id);
+    s().selectPattern('nope');
+    s().selectTrack('nope');
+    expect(s().selectedPatternId).toBe(second.id);
+    s().undo();
+    expect(s().selectedPatternId).toBe(s().song.patterns[0]!.id);
+    s().redo();
+    s().selectPattern(second.id);
+    s().edit((song) => {
+      song.patterns.pop();
+    });
+    expect(s().selectedPatternId).toBe(s().song.patterns[0]!.id);
+  });
+
+  test('replaceSong recoloca la selección en la canción nueva', () => {
+    const { s } = setup();
+    const other = createSong();
+    s().replaceSong(other);
+    expect(s().selectedTrackId).toBe(other.tracks[0]!.id);
+    expect(s().selectedPatternId).toBe(other.patterns[0]!.id);
+  });
+});

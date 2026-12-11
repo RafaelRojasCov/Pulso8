@@ -16,8 +16,21 @@ function decode(bytes: Uint8Array): number[] {
 }
 
 describe('samples', () => {
-  test('bombo, caja y tom, de hasta 4081 bytes', () => {
-    expect(Object.keys(SAMPLES).sort()).toEqual(['bombo', 'caja', 'tom']);
+  test('los tres de siempre y los nuevos, de hasta 4081 bytes', () => {
+    expect(Object.keys(SAMPLES).sort()).toEqual([
+      'bombo',
+      'bombo-profundo',
+      'bombo-seco',
+      'caja',
+      'cencerro',
+      'impacto',
+      'palmas',
+      'timpani',
+      'tom',
+      'tom-agudo',
+      'tom-grave',
+      'tom-medio',
+    ]);
     for (const bytes of Object.values(SAMPLES)) {
       expect(bytes).toBeInstanceOf(Uint8Array);
       expect(bytes.length).toBeGreaterThan(100);

@@ -1,0 +1,461 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://github.com/RafaelRojasCov/Pulso8/docs/paquetes-de-sonidos.schema.json",
+  "title": "Paquete de sonidos de Pulso8 (.pulso8pack)",
+  "description": "Explicado en docs/paquetes-de-sonidos.md. Pulso8 comprueba además lo que un esquema no puede: ids y nombres únicos, que no se repitan los nombres de los sonidos de Pulso8, que cada sample sea base64 válido de 1 a 4081 bytes y que todos se usen, que loop y release caigan dentro de la secuencia (y loop antes que release), y que el archivo no pase de 512 KB.",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "format",
+    "formatVersion",
+    "id",
+    "name",
+    "version",
+    "author",
+    "sounds"
+  ],
+  "properties": {
+    "$schema": {
+      "type": "string"
+    },
+    "format": {
+      "const": "pulso8pack"
+    },
+    "formatVersion": {
+      "const": 1
+    },
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+      "maxLength": 48,
+      "description": "Identifica el paquete: instalar otro con el mismo id lo actualiza. Minúsculas sin tildes, números y guiones. «pulso8» está reservado.",
+      "not": {
+        "const": "pulso8"
+      }
+    },
+    "name": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "version": {
+      "type": "string",
+      "pattern": "^\\d{1,4}(?:\\.\\d{1,4}){0,3}$",
+      "description": "Como «1.0» o «1.2.3»."
+    },
+    "author": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 60
+    },
+    "description": {
+      "type": "string",
+      "maxLength": 400
+    },
+    "sounds": {
+      "type": "array",
+      "minItems": 1,
+      "maxItems": 64,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": [
+          "category",
+          "instrument",
+          "pitch"
+        ],
+        "properties": {
+          "category": {
+            "enum": [
+              "melodias",
+              "bajos",
+              "arpegios",
+              "bateria",
+              "efectos"
+            ]
+          },
+          "group": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 40,
+            "description": "Apartado dentro de la categoría: bombos, cajas, toms, platillos, percusion (los de la batería de Pulso8) o un título propio."
+          },
+          "pitch": {
+            "type": "integer",
+            "description": "Altura con la que se escucha en la biblioteca: nota MIDI 0–127 (pulse, triangle) o índice 0–15 del chip (noise, dpcm)."
+          },
+          "instrument": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": [
+              "id",
+              "name",
+              "kind",
+              "volume"
+            ],
+            "properties": {
+              "id": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "maxLength": 48,
+                "description": "Único dentro del paquete."
+              },
+              "name": {
+                "type": "string",
+                "minLength": 1,
+                "maxLength": 40,
+                "description": "Único dentro del paquete y distinto de los sonidos de Pulso8."
+              },
+              "kind": {
+                "enum": [
+                  "pulse",
+                  "triangle",
+                  "noise",
+                  "dpcm"
+                ]
+              },
+              "volume": {
+                "type": "object",
+                "description": "Volumen 0–15 por cuadro (60 por segundo).",
+                "additionalProperties": false,
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 15
+                    }
+                  },
+                  "loop": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso desde el que se repite mientras suena la nota; -1, sin repetición. Debe ser menor que el número de valores."
+                  },
+                  "release": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso al que salta al soltar la nota; -1, ninguno. Debe ser menor que el número de valores."
+                  }
+                }
+              },
+              "arpeggio": {
+                "type": "object",
+                "description": "Semitonos sumados a la nota, por cuadro (en noise y dpcm, de -15 a 15).",
+                "additionalProperties": false,
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "type": "integer",
+                      "minimum": -96,
+                      "maximum": 96
+                    }
+                  },
+                  "loop": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso desde el que se repite mientras suena la nota; -1, sin repetición. Debe ser menor que el número de valores."
+                  },
+                  "release": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso al que salta al soltar la nota; -1, ninguno. Debe ser menor que el número de valores."
+                  }
+                }
+              },
+              "pitch": {
+                "type": "object",
+                "description": "Desvío fino en 1/16 de semitono, por cuadro.",
+                "additionalProperties": false,
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "type": "integer",
+                      "minimum": -2048,
+                      "maximum": 2048
+                    }
+                  },
+                  "loop": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso desde el que se repite mientras suena la nota; -1, sin repetición. Debe ser menor que el número de valores."
+                  },
+                  "release": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso al que salta al soltar la nota; -1, ninguno. Debe ser menor que el número de valores."
+                  }
+                }
+              },
+              "timbre": {
+                "type": "object",
+                "description": "pulse: ciclo 0–3 (12,5, 25, 50, 75 %); noise: 0 largo o 1 corto (metálico); triangle y dpcm: siempre 0.",
+                "additionalProperties": false,
+                "required": [
+                  "values"
+                ],
+                "properties": {
+                  "values": {
+                    "type": "array",
+                    "minItems": 1,
+                    "maxItems": 32,
+                    "items": {
+                      "type": "integer",
+                      "minimum": 0,
+                      "maximum": 3
+                    }
+                  },
+                  "loop": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso desde el que se repite mientras suena la nota; -1, sin repetición. Debe ser menor que el número de valores."
+                  },
+                  "release": {
+                    "type": "integer",
+                    "minimum": -1,
+                    "maximum": 31,
+                    "description": "Paso al que salta al soltar la nota; -1, ninguno. Debe ser menor que el número de valores."
+                  }
+                }
+              },
+              "sampleId": {
+                "type": "string",
+                "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+                "maxLength": 48,
+                "description": "Solo en dpcm: nombre de uno de los samples del paquete."
+              }
+            }
+          }
+        },
+        "allOf": [
+          {
+            "if": {
+              "properties": {
+                "instrument": {
+                  "properties": {
+                    "kind": {
+                      "const": "pulse"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "pitch": {
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "instrument": {
+                  "properties": {
+                    "arpeggio": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": -96,
+                            "maximum": 96
+                          }
+                        }
+                      }
+                    },
+                    "timbre": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": 0,
+                            "maximum": 3
+                          }
+                        }
+                      }
+                    },
+                    "sampleId": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "instrument": {
+                  "properties": {
+                    "kind": {
+                      "const": "triangle"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "pitch": {
+                  "minimum": 0,
+                  "maximum": 127
+                },
+                "instrument": {
+                  "properties": {
+                    "arpeggio": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": -96,
+                            "maximum": 96
+                          }
+                        }
+                      }
+                    },
+                    "timbre": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": 0,
+                            "maximum": 0
+                          }
+                        }
+                      }
+                    },
+                    "sampleId": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "instrument": {
+                  "properties": {
+                    "kind": {
+                      "const": "noise"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "pitch": {
+                  "minimum": 0,
+                  "maximum": 15
+                },
+                "instrument": {
+                  "properties": {
+                    "arpeggio": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": -15,
+                            "maximum": 15
+                          }
+                        }
+                      }
+                    },
+                    "timbre": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": 0,
+                            "maximum": 1
+                          }
+                        }
+                      }
+                    },
+                    "sampleId": false
+                  }
+                }
+              }
+            }
+          },
+          {
+            "if": {
+              "properties": {
+                "instrument": {
+                  "properties": {
+                    "kind": {
+                      "const": "dpcm"
+                    }
+                  }
+                }
+              }
+            },
+            "then": {
+              "properties": {
+                "pitch": {
+                  "minimum": 0,
+                  "maximum": 15
+                },
+                "instrument": {
+                  "properties": {
+                    "arpeggio": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": -15,
+                            "maximum": 15
+                          }
+                        }
+                      }
+                    },
+                    "timbre": {
+                      "properties": {
+                        "values": {
+                          "items": {
+                            "minimum": 0,
+                            "maximum": 0
+                          }
+                        }
+                      }
+                    }
+                  },
+                  "required": [
+                    "sampleId"
+                  ]
+                }
+              }
+            }
+          }
+        ]
+      }
+    },
+    "samples": {
+      "type": "object",
+      "maxProperties": 16,
+      "description": "Samples DPCM en base64, por nombre. Cada uno de 1 a 4081 bytes.",
+      "propertyNames": {
+        "type": "string",
+        "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$",
+        "maxLength": 48
+      },
+      "additionalProperties": {
+        "type": "string",
+        "contentEncoding": "base64",
+        "minLength": 4,
+        "maxLength": 5444
+      }
+    }
+  }
+}

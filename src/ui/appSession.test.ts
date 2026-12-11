@@ -14,7 +14,7 @@ vi.mock('../platform', () => ({
   }),
 }));
 
-const { attachHost, autosave, session } = await import('./appSession');
+const { attachHost, autosave, session, startAutosave } = await import('./appSession');
 const { useStudio } = await import('../song/store');
 const { createSong } = await import('../song/factory');
 
@@ -47,4 +47,14 @@ test('beforeClose no falla aunque el autoguardado falle', async () => {
   vi.spyOn(autosave, 'flush').mockRejectedValue(new Error('x'));
   vi.spyOn(session, 'settled').mockResolvedValue();
   await expect(hooks.current!.beforeClose()).resolves.toBeUndefined();
+});
+
+test('al salir de la página se vuelca el autoguardado ya en beforeunload, que es cuando el navegador aún lo termina', async () => {
+  // En pagehide el documento se destruye y la escritura queda a medias (lo comprueba e2e/primer-loop.spec.ts).
+  vi.spyOn(autosave, 'restore').mockResolvedValue('none');
+  vi.spyOn(autosave, 'start').mockImplementation(() => {});
+  const flush = vi.spyOn(autosave, 'flush').mockResolvedValue();
+  await startAutosave();
+  window.dispatchEvent(new Event('beforeunload'));
+  expect(flush).toHaveBeenCalledTimes(1);
 });

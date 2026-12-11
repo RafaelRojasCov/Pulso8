@@ -41,6 +41,10 @@ export async function startAutosave(): Promise<void> {
   const flush = () => void autosave.flush();
   document.addEventListener('visibilitychange', () => document.hidden && flush());
   window.addEventListener('pagehide', flush);
+  // En pagehide el documento ya se destruye y el navegador deja la escritura a medias: recargar
+  // o cerrar justo después de editar perdía el cambio. En beforeunload la página sigue viva
+  // mientras el navegador decide, y la escritura llega a terminar.
+  window.addEventListener('beforeunload', flush);
 }
 
 /** Engancha el cierre de la ventana y los archivos que llegan de fuera. */

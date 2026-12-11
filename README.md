@@ -17,7 +17,8 @@ Es la primera fase, «primer loop»:
 - Deshacer y rehacer, hasta 200 pasos.
 - Guardar y abrir canciones (`.pulso8`) y autoguardado: al volver a abrir la aplicación, la canción sigue donde estaba.
 - Exportar el patrón como WAV de 16 bits a 44,1 o 48 kHz, con el loop marcado (trozo `smpl`) y unido sin cortes.
-- Aplicación de escritorio para macOS, con su menú y la pregunta de guardar al cerrar.
+- Aplicación de escritorio para macOS, con su menú y la pregunta de guardar al cerrar: con el botón de cerrar, con Cmd+Q y también al salir desde el Dock, al cerrar la sesión o al apagar. En estos dos últimos casos macOS cancela el cierre de sesión o el apagado mientras Pulso8 pregunta, y luego hay que repetirlo.
+- El autoguardado escribe medio segundo después de cada cambio, así que si la aplicación se cierra de golpe se pierde como mucho ese medio segundo. En el escritorio, guardar una canción o un WAV escribe primero una copia al lado y la cambia por el archivo de una vez: un fallo o un corte a mitad deja el archivo anterior intacto.
 
 ## Qué no funciona todavía
 

@@ -1,6 +1,8 @@
 #[cfg(target_os = "macos")]
 mod menu;
 mod opened;
+#[cfg(target_os = "macos")]
+mod quit;
 mod save;
 
 use std::path::{Path, PathBuf};
@@ -91,6 +93,9 @@ pub fn run() {
         .manage(Pending::default())
         .invoke_handler(tauri::generate_handler![frontend_ready, save_file])
         .setup(|app| {
+            // macOS: salir desde el Dock o al cerrar la sesión pasa por el cierre de la ventana.
+            #[cfg(target_os = "macos")]
+            quit::install(app.handle());
             // Windows y Linux: el sistema pasa la canción como primer argumento.
             if let Some(path) = opened::from_args(std::env::args()) {
                 offer(app.handle(), path);

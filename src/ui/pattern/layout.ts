@@ -1,5 +1,5 @@
 /** Medidas de la cuadrícula, en px. */
-export const HEAD_WIDTH = 264;
+export const HEAD_WIDTH = 292;
 export const RULER_HEIGHT = 20;
 export const TRACK_HEIGHT = 40;
 export const DRUM_HEIGHT = 32;

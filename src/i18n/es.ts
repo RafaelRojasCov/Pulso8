@@ -35,7 +35,7 @@ export const es = {
     readyHint: 'Elige dónde guardar el archivo.',
     nothingTitle: 'No hay nada que exportar',
     nothing:
-      'Este patrón no tiene ninguna nota que suene. Añade notas, o quita el silencio o el solo de las pistas, y vuelve a exportar.',
+      'Este patrón no tiene ninguna nota que suene. Añade notas, quita el silencio o el solo de las pistas, o sube su volumen, y vuelve a exportar.',
     cancel: 'Cancelar',
     run: 'Exportar',
     save: 'Guardar',
@@ -223,6 +223,10 @@ export const es = {
     muteHint: 'La pista deja de sonar, sin borrar nada.',
     solo: (name: string) => `Solo ${name}`,
     soloHint: 'Calla las pistas que no tengan el solo puesto.',
+    volume: (name: string) => `Volumen de ${name}`,
+    volumeTip: (name: string, value: string) => `Volumen de ${name}: ${value}`,
+    percent: (value: number) => `${value}\u00a0%`,
+    volumeHint: 'Arrastra arriba o abajo, o gira la rueda; con Alt, más fino. Doble clic: vuelve a 100\u00a0%.',
     expand: (name: string) => `Desplegar ${name}`,
     collapse: (name: string) => `Plegar ${name}`,
     openRoll: (name: string, notes: number) =>
@@ -265,8 +269,8 @@ export const es = {
     velocity: 'Fuerza',
     velocityHint: 'Arrastra una barra hacia arriba o hacia abajo: más alta, suena más fuerte.',
     noVelocity: {
-      triangle: 'El triángulo no tiene volumen: todas sus notas suenan igual de fuerte.',
-      dpcm: 'Los samples no tienen volumen: todos suenan igual de fuerte.',
+      triangle: 'En el triángulo todas las notas suenan igual de fuerte. El volumen de la pista se ajusta con su mando, junto al nombre.',
+      dpcm: 'Todos los samples suenan igual de fuerte. El volumen de la pista se ajusta con su mando, junto al nombre.',
     },
   },
   panel: {

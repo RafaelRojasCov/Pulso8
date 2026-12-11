@@ -29,10 +29,10 @@ describe('parseSong', () => {
     expect(parseSong(serializeSong(song))).toEqual({ ok: true, song });
   });
 
-  test('JSON roto → damaged; version 2 → newer', () => {
+  test('JSON roto → damaged; version 3 → newer', () => {
     expect(parseSong('{"format":')).toEqual(DAMAGED);
     expect(parseSong('')).toEqual(DAMAGED);
-    expect(parseSong(broken((s) => (s.version = 2 as never)))).toEqual({ ok: false, reason: 'newer' });
+    expect(parseSong(broken((s) => (s.version = 3 as never)))).toEqual({ ok: false, reason: 'newer' });
     expect(parseSong(broken((s) => (s.version = 7.5 as never)))).toEqual({ ok: false, reason: 'newer' });
     expect(parseSong(broken((s) => (s.version = '2' as never)))).toEqual(DAMAGED);
     expect(parseSong(broken((s) => (s.version = 0 as never)))).toEqual(DAMAGED);
@@ -73,7 +73,9 @@ describe('parseSong', () => {
     ['kit de 9 golpes', (s) => (s.tracks[3]!.kit = Array.from({ length: 9 }, (_, i) => ({ ...s.tracks[3]!.kit![0]!, id: `h${i}` })))],
     ['golpe con altura 16', (s) => (s.tracks[3]!.kit![0]!.pitch = 16)],
     ['instrumento de otro tipo', (s) => (s.tracks[0]!.instrument!.kind = 'triangle')],
-    ['volumen de pista 16', (s) => (s.tracks[0]!.volume = 16)],
+    ['volumen de pista 101 %', (s) => (s.tracks[0]!.volume = 101)],
+    ['volumen de pista negativo', (s) => (s.tracks[0]!.volume = -1)],
+    ['volumen de pista fraccionario', (s) => (s.tracks[0]!.volume = 50.5)],
     ['secuencia de 33 valores', (s) => (s.tracks[0]!.instrument!.volume.values = new Array<number>(33).fill(1))],
     ['secuencia con valor fraccionario', (s) => (s.tracks[0]!.instrument!.volume.values = [1.5])],
     ['loop fuera de la secuencia', (s) => (s.tracks[0]!.instrument!.volume.loop = s.tracks[0]!.instrument!.volume.values.length)],
@@ -85,6 +87,44 @@ describe('parseSong', () => {
   ];
   test.each(cases)('%s → damaged', (_name, change) => {
     expect(parseSong(broken(change))).toEqual(DAMAGED);
+  });
+
+  test('la versión 2 guarda el volumen de cada pista en %', () => {
+    const song = sample();
+    song.tracks.forEach((track, i) => (track.volume = [100, 0, 37, 80, 5][i]!));
+    const text = serializeSong(song);
+    expect(JSON.parse(text)).toMatchObject({ version: 2 });
+    expect(parseSong(text)).toEqual({ ok: true, song });
+  });
+
+  describe('archivos de la versión 1 (volumen de pista de 0 a 15)', () => {
+    const base = sample();
+    /** Texto de `base` como en la versión 1, con estos volúmenes. */
+    function v1(volumes: unknown[]): string {
+      const raw = JSON.parse(serializeSong(base)) as { version: number; tracks: { volume: unknown }[] };
+      raw.version = 1;
+      raw.tracks.forEach((track, i) => (track.volume = volumes[i]));
+      return JSON.stringify(raw);
+    }
+
+    test('se abren con el volumen al 100 %, que suena igual que antes', () => {
+      const result = parseSong(v1([15, 15, 15, 15, 15]));
+      expect(result.ok && result.song.version).toBe(2);
+      expect(result.ok && result.song.tracks.map((t) => t.volume)).toEqual([100, 100, 100, 100, 100]);
+      // Lo demás no cambia.
+      expect(result).toEqual({ ok: true, song: base });
+    });
+
+    test('otros volúmenes se pasan a su proporción en %', () => {
+      const result = parseSong(v1([0, 3, 9, 14, 15]));
+      expect(result.ok && result.song.tracks.map((t) => t.volume)).toEqual([0, 20, 60, 93, 100]);
+    });
+
+    test('un volumen fuera de 0..15 sigue siendo un archivo dañado', () => {
+      expect(parseSong(v1([16, 15, 15, 15, 15]))).toEqual(DAMAGED);
+      expect(parseSong(v1([100, 15, 15, 15, 15]))).toEqual(DAMAGED);
+      expect(parseSong(v1([1.5, 15, 15, 15, 15]))).toEqual(DAMAGED);
+    });
   });
 
   test('los campos extra se ignoran y no se conservan', () => {

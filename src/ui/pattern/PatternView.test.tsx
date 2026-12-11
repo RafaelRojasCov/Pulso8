@@ -8,6 +8,7 @@ import { createNote, createPattern, createSong } from '../../song/factory';
 import { findPreset } from '../../song/presets';
 import { useStudio } from '../../song/store';
 import type { PlayerFrame } from '../../audio/player';
+import { HEAD_WIDTH } from './layout';
 
 const sound = vi.hoisted(() => ({
   preview: vi.fn(),
@@ -261,7 +262,7 @@ test('una pista que no admite el sonido lo dice y no deja soltar', () => {
 });
 
 describe('la vista sigue al cabezal', () => {
-  /** 264 px de nombres y 240 para diez pasos; un tick es un px. */
+  /** La cabecera de las pistas y 240 px para diez pasos; un tick es un px. */
   const view = () => document.getElementById('patron')!;
   const send = (tick: number, playing = true, paused = false) =>
     act(() => sound.listeners.forEach((l) => l({ tick, playing, paused, scopes: [] } satisfies PlayerFrame)));
@@ -272,7 +273,7 @@ describe('la vista sigue al cabezal', () => {
   };
   beforeEach(() => {
     act(() => studio().edit((song) => void (song.patterns[0]!.bars = 4)));
-    Object.defineProperty(view(), 'clientWidth', { value: 264 + 240 });
+    Object.defineProperty(view(), 'clientWidth', { value: HEAD_WIDTH + 240 });
     start();
   });
 

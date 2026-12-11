@@ -5,19 +5,103 @@ use std::f64::consts::PI;
 /// Mezcla las salidas de los cinco canales con las fórmulas no lineales del NES.
 /// Pulsos 0..=15, triángulo 0..=15, ruido 0..=15, DPCM 0..=127. Resultado en 0.0..=1.0.
 pub fn nes_mix(p1: u8, p2: u8, tri: u8, noise: u8, dpcm: u8) -> f32 {
-    let pulses = f32::from(p1) + f32::from(p2);
+    nes_mix_levels([p1, p2, tri, noise, dpcm].map(f32::from))
+}
+
+/// Como `nes_mix`, con el nivel de cada canal multiplicado por su volumen (0.0..=1.0), en el
+/// orden pulso 1, pulso 2, triángulo, ruido y DPCM. Con volumen 1 da exactamente lo mismo que
+/// `nes_mix`: multiplicar por 1 no cambia ningún valor de coma flotante.
+pub fn nes_mix_gained(levels: [u8; 5], volumes: [f32; 5]) -> f32 {
+    let mut scaled = [0.0; 5];
+    for (out, (level, volume)) in scaled.iter_mut().zip(levels.into_iter().zip(volumes)) {
+        *out = f32::from(level) * volume;
+    }
+    nes_mix_levels(scaled)
+}
+
+/// Las fórmulas del NES con niveles que pueden tener decimales.
+fn nes_mix_levels([p1, p2, tri, noise, dpcm]: [f32; 5]) -> f32 {
+    let pulses = p1 + p2;
     let pulse_part = if pulses == 0.0 {
         0.0
     } else {
         95.88 / (8128.0 / pulses + 100.0)
     };
-    let tnd = f32::from(tri) / 8227.0 + f32::from(noise) / 12241.0 + f32::from(dpcm) / 22638.0;
+    let tnd = tri / 8227.0 + noise / 12241.0 + dpcm / 22638.0;
     let tnd_part = if tnd == 0.0 {
         0.0
     } else {
         159.79 / (1.0 / tnd + 100.0)
     };
     pulse_part + tnd_part
+}
+
+/// Volumen de un canal que cambia sin saltos: va en línea recta hasta el valor pedido en el
+/// número de muestras que se le diga, y llega a él exacto. No reserva memoria.
+#[derive(Debug, Clone, Copy, PartialEq)]
+pub struct Fader {
+    value: f32,
+    target: f32,
+    step: f32,
+    left: u32,
+}
+
+impl Default for Fader {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl Fader {
+    /// Empieza a volumen 1, el de siempre.
+    pub const fn new() -> Self {
+        Self {
+            value: 1.0,
+            target: 1.0,
+            step: 0.0,
+            left: 0,
+        }
+    }
+
+    pub fn value(&self) -> f32 {
+        self.value
+    }
+
+    pub fn target(&self) -> f32 {
+        self.target
+    }
+
+    /// Va hacia `target` en `samples` muestras, desde donde esté ahora.
+    pub fn glide(&mut self, target: f32, samples: u32) {
+        if samples == 0 {
+            self.snap(target);
+            return;
+        }
+        self.target = target;
+        self.step = (target - self.value) / samples as f32;
+        self.left = samples;
+    }
+
+    /// Salta a `target` sin fundido.
+    pub fn snap(&mut self, target: f32) {
+        self.value = target;
+        self.target = target;
+        self.left = 0;
+    }
+
+    /// Avanza una muestra. Devuelve verdadero si el valor ha cambiado.
+    pub fn advance(&mut self) -> bool {
+        if self.left == 0 {
+            return false;
+        }
+        self.left -= 1;
+        self.value = if self.left == 0 {
+            self.target
+        } else {
+            self.value + self.step
+        };
+        true
+    }
 }
 
 /// Carácter de la salida: limpia o con el filtrado de un televisor.
@@ -132,6 +216,64 @@ impl OutputFilter {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn full_volume_mixes_exactly_like_the_chip() {
+        for p1 in 0..16 {
+            for p2 in 0..16 {
+                for tri in 0..16 {
+                    for noise in 0..16 {
+                        for dpcm in (0..128).step_by(3).chain([127]) {
+                            let levels = [p1, p2, tri, noise, dpcm];
+                            let plain = nes_mix(p1, p2, tri, noise, dpcm);
+                            let gained = nes_mix_gained(levels, [1.0; 5]);
+                            assert_eq!(plain.to_bits(), gained.to_bits(), "{levels:?}");
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    #[test]
+    fn zero_volume_takes_the_channel_out_of_the_mix() {
+        assert_eq!(nes_mix_gained([15, 15, 15, 15, 127], [0.0; 5]), 0.0);
+        let without_pulse = nes_mix(0, 9, 15, 4, 60);
+        let gained = nes_mix_gained([15, 9, 15, 4, 60], [0.0, 1.0, 1.0, 1.0, 1.0]);
+        assert_eq!(gained, without_pulse);
+        // Medio volumen es medio nivel, con la curva no lineal del chip.
+        let half = nes_mix_gained([0, 0, 15, 0, 0], [1.0, 1.0, 0.5, 1.0, 1.0]);
+        assert_eq!(half, 159.79 / (1.0 / (7.5 / 8227.0) + 100.0));
+    }
+
+    #[test]
+    fn fader_glides_in_a_straight_line_and_lands_exactly() {
+        let mut fader = Fader::new();
+        assert!(!fader.advance());
+        fader.glide(0.3, 4);
+        let values: Vec<f32> = (0..6)
+            .map(|_| {
+                fader.advance();
+                fader.value()
+            })
+            .collect();
+        assert!((values[0] - 0.825).abs() < 1e-6 && (values[1] - 0.65).abs() < 1e-6);
+        assert_eq!(&values[3..], &[0.3, 0.3, 0.3]);
+        assert!(!fader.advance());
+        // A medio camino, otro valor sale desde donde está.
+        fader.glide(1.0, 10);
+        fader.advance();
+        fader.glide(0.0, 2);
+        fader.advance();
+        assert!((fader.value() - 0.185).abs() < 1e-6);
+        fader.advance();
+        assert_eq!(fader.value(), 0.0);
+        fader.glide(0.5, 0);
+        assert_eq!((fader.value(), fader.target()), (0.5, 0.5));
+        fader.snap(1.0);
+        assert!(!fader.advance());
+        assert_eq!(fader.value(), 1.0);
+    }
 
     #[test]
     fn mix_matches_nes_reference_levels() {

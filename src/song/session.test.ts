@@ -93,7 +93,7 @@ describe('abrir', () => {
   test('un archivo de una versión más nueva lo dice', async () => {
     const t = setup();
     const before = t.state().song;
-    t.files.open.mockResolvedValue(file(JSON.stringify({ format: 'pulso8', version: 2 })));
+    t.files.open.mockResolvedValue(file(JSON.stringify({ format: 'pulso8', version: 3 })));
     await t.session.open();
     expect(t.state().song).toBe(before);
     expect(t.notify).toHaveBeenCalledWith(expect.stringContaining('versión más nueva de Pulso8'));

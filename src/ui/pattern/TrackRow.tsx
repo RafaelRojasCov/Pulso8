@@ -16,6 +16,7 @@ import { MiniRoll } from './MiniRoll';
 import { Scope } from './Scope';
 import { StepGrid } from './StepGrid';
 import { usePresetDrop } from './usePresetDrop';
+import { VolumeKnob } from './VolumeKnob';
 
 const t = es.grid;
 
@@ -96,6 +97,7 @@ export const TrackRow = memo(function TrackRow({ track, index, color, silent, la
             </Name>
             <IconButton size="sm" icon={VolumeX} label={t.mute(track.name)} hint={t.muteHint} pressed={track.muted} onClick={() => flip('muted')} />
             <IconButton size="sm" icon={Headphones} label={t.solo(track.name)} hint={t.soloHint} pressed={track.solo} onClick={() => flip('solo')} />
+            <VolumeKnob track={track} color={color} />
             <span className="ml-1">
               <Scope index={index} color={color} />
             </span>

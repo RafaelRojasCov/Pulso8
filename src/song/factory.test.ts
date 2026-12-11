@@ -11,11 +11,11 @@ test('canción nueva: cinco pistas fijas y un patrón de un compás', () => {
     'clean',
   ]);
   expect(song.tracks.map((t) => [t.name, t.kind, t.basePitch, t.volume])).toEqual([
-    ['Melodía', 'pulse', 72, 15],
-    ['Armonía', 'pulse', 64, 15],
-    ['Bajo', 'triangle', 36, 15],
-    ['Ruido', 'noise', 0, 15],
-    ['Samples', 'dpcm', 0, 15],
+    ['Melodía', 'pulse', 72, 100],
+    ['Armonía', 'pulse', 64, 100],
+    ['Bajo', 'triangle', 36, 100],
+    ['Ruido', 'noise', 0, 100],
+    ['Samples', 'dpcm', 0, 100],
   ]);
   expect(song.tracks[3]!.kit!.map((h) => h.name)).toEqual(['Caja de ruido', 'Hi-hat']);
   expect(song.tracks[4]!.kit![0]).toMatchObject({ name: 'Bombo', instrument: { sampleId: 'bombo' } });

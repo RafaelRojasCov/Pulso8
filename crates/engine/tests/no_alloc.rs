@@ -45,7 +45,7 @@ fn largest_song() -> Song {
         16,
         Track {
             kind: PULSE,
-            volume: 15,
+            volume: 100,
             muted: false,
         },
     );
@@ -61,6 +61,10 @@ fn render_and_load_do_not_allocate() {
     let dense = dense_song().words();
     let largest = largest_song().words();
     let truncated = &largest[..largest.len() - 1];
+    let mut quieter = dense_song();
+    quieter.tracks[0].volume = 40;
+    quieter.tracks[2].volume = 0;
+    let quieter = quieter.words();
     let mut engine = Engine::new(48_000.0);
     let (mut l, mut r) = (vec![0.0; 3000], vec![0.0; 3000]);
 
@@ -68,7 +72,12 @@ fn render_and_load_do_not_allocate() {
     engine.render(&mut l, &mut r);
     engine.load_song(&dense).unwrap();
     engine.play(0.0);
-    for _ in 0..80 {
+    for _ in 0..40 {
+        engine.render(&mut l, &mut r);
+    }
+    // Cambiar el volumen mientras suena: el fundido tampoco reserva memoria.
+    engine.load_song(&quieter).unwrap();
+    for _ in 0..40 {
         engine.render(&mut l, &mut r);
     }
     engine.load_song(&largest).unwrap();

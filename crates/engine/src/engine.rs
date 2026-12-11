@@ -102,6 +102,12 @@ impl Engine {
         for track in 0..MAX_TRACKS {
             self.voices[track] = self.voices[track].and_then(|voice| self.carry_over(track, voice));
         }
+        for slot in 0..SLOTS {
+            let track = self.song.slots[slot];
+            let volume = track.map_or(1.0, |t| self.song.tracks[t].volume);
+            let sounding = track.is_some_and(|t| self.voices[t].is_some());
+            self.chip.set_volume(slot, volume, sounding);
+        }
         if self.playing || self.paused {
             if self.tick >= self.song.loop_end {
                 self.release_song_voices(f64::INFINITY);
@@ -242,7 +248,8 @@ impl Engine {
         }
     }
 
-    /// Últimas 256 muestras del canal de la pista, de 0 a 1, de la más antigua a la más nueva.
+    /// Últimas 256 muestras del canal de la pista, de 0 a 1 por su volumen, de la más antigua
+    /// a la más nueva.
     pub fn scope(&self, track: usize) -> &[f32; SCOPE_LEN] {
         self.song
             .tracks

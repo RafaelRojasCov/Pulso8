@@ -43,6 +43,7 @@ export interface Track {
   instrument: Instrument | null;
   kit: DrumHit[] | null;
   basePitch: number;
+  /** Volumen en el mezclador, de 0 a 100 %. A 100 suena como el chip sin más. */
   volume: number;
   muted: boolean;
   solo: boolean;
@@ -69,7 +70,8 @@ export interface Pattern {
 
 export interface Song {
   format: 'pulso8';
-  version: 1;
+  /** 2: volumen de pista en % (en la 1 iba de 0 a 15). */
+  version: 2;
   title: string;
   bpm: number;
   beatsPerBar: 3 | 4;
@@ -80,6 +82,9 @@ export interface Song {
 }
 
 export const TICKS_PER_STEP = 24;
+/** Volumen de pista: de 0 a 100 %, y 100 % por defecto. */
+export const MAX_VOLUME = 100;
+export const DEFAULT_VOLUME = 100;
 export const TICKS_PER_BEAT = 96;
 
 export function isDrumKind(kind: TrackKind): boolean {

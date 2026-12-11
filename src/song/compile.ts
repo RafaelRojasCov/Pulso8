@@ -3,6 +3,8 @@ import { SAMPLES } from './samples';
 import { isDrumKind, patternTicks } from './types';
 
 const MAGIC = 0x50554c38;
+/** 2: la segunda palabra de cada pista es su volumen en % (`VERSION` en song.rs). */
+const VERSION = 2;
 const HEADER_WORDS = 16;
 const SEQUENCE_STEPS = 32;
 const KIND_CODE: Record<TrackKind, number> = { pulse: 0, triangle: 1, noise: 2, dpcm: 3 };
@@ -151,7 +153,7 @@ export function compilePattern(
 
   const words: number[] = new Array<number>(HEADER_WORDS).fill(0);
   words[0] = MAGIC;
-  words[1] = 1;
+  words[1] = VERSION;
   words[2] = Math.round(song.bpm * 100);
   words[3] = 0;
   words[4] = ticks;

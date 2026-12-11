@@ -1,0 +1,103 @@
+/*
+ * Lenguaje visual de Pulso8. `static` publica todas las variables, también las que solo
+ * se leen desde un canvas. Se usan como utilidades de Tailwind (bg-panel, text-ink-soft…)
+ * o como var(--color-…). El contraste lo comprueba theme.test.ts.
+ */
+@theme static {
+  /* Solo existen los colores de abajo. */
+  --color-*: initial;
+
+  /* Superficies, de la más hundida a la más cercana. */
+  --color-sunken: #15181b; /* pozos: lectura de la barra, cuadrícula, piano roll */
+  --color-ground: #1b1f23; /* fondo de la ventana y del área del patrón */
+  --color-panel: #22272c; /* barra superior, Sonidos y panel inferior */
+  --color-raised: #2f363d; /* botón encendido, pestaña elegida, aviso, explicación */
+  --color-raised-hover: #384048; /* lo mismo con el cursor encima */
+
+  /* Líneas. */
+  --color-line: #333a41; /* separa regiones; es decorativa */
+  --color-edge: #8a949e; /* borde que hay que ver para usar un control (3:1) */
+  --color-focus: #ffffff; /* anillo de foco del teclado */
+
+  /* Texto. */
+  --color-ink: #f1f3f4; /* principal */
+  --color-ink-soft: #b3bbc3; /* secundario e iconos en reposo */
+  --color-on-color: #14181b; /* sobre el acento o un color de sonido */
+
+  /* Acento único, para la acción principal: reproducir y exportar. */
+  --color-accent: #f8b800;
+  --color-accent-hover: #ffcb3d;
+
+  /* Un color por tipo de sonido, de la paleta de la NES. Iguales en todas las vistas. */
+  --color-pulse-1: #3cbcfc; /* primera pista de pulso */
+  --color-pulse-2: #a4e4fc; /* segunda pista de pulso */
+  --color-triangle: #58d854; /* triángulo */
+  --color-noise: #c6a8f8; /* ruido */
+  --color-dpcm: #fc7ca4; /* samples */
+
+  /* Letra: Atkinson Hyperlegible, hecha para no confundir 0/O ni 1/l/I. */
+  --font-sans: 'Atkinson Hyperlegible Next Variable', system-ui, sans-serif;
+  --text-*: initial;
+  --text-label: 0.75rem; /* etiqueta de un control */
+  --text-label--line-height: 1rem;
+  --text-body: 0.875rem; /* todo lo demás */
+  --text-body--line-height: 1.25rem;
+  --text-title: 0.9375rem; /* nombre de una región o de la canción */
+  --text-title--line-height: 1.25rem;
+
+  /* Esquinas. */
+  --radius-*: initial;
+  --radius-control: 6px; /* botones, campos, pasos */
+  --radius-well: 10px; /* pozos y avisos */
+
+  /* Movimiento: 120–200 ms y solo para explicar un cambio. En JS, ver motion.ts. */
+  --default-transition-duration: 120ms;
+  --ease-settle: cubic-bezier(0.2, 0, 0, 1);
+
+  /* Medidas de las regiones. */
+  --spacing-topbar: 64px;
+  --spacing-sidebar: 240px;
+  --spacing-bar: 48px; /* barra de patrones y cabecera del panel inferior */
+}
+
+@layer base {
+  :root {
+    color-scheme: dark;
+  }
+
+  html,
+  body,
+  #root {
+    height: 100%;
+  }
+
+  body {
+    margin: 0;
+    background: var(--color-ground);
+    color: var(--color-ink);
+    font-family: var(--font-sans);
+    font-size: var(--text-body);
+    line-height: var(--text-body--line-height);
+    -webkit-font-smoothing: antialiased;
+  }
+
+  :focus-visible {
+    outline: 2px solid var(--color-focus);
+    outline-offset: 2px;
+  }
+
+  /* En los campos, el anillo sustituye al borde. */
+  input:focus-visible,
+  select:focus-visible {
+    outline-offset: -1px;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    transition-duration: 0s !important;
+    animation-duration: 0s !important;
+  }
+}

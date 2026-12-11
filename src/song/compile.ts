@@ -6,9 +6,13 @@ const HEADER_WORDS = 16;
 const SEQUENCE_STEPS = 32;
 const KIND_CODE: Record<TrackKind, number> = { pulse: 0, triangle: 1, noise: 2, dpcm: 3 };
 
-interface Compiled {
+export interface Compiled {
   words: Int32Array;
   auditionIndex: number;
+  /** Índice del instrumento que usa cada pista; -1 en las de batería. */
+  trackInstrument: number[];
+  /** Por pista, el índice del instrumento de cada golpe de su kit. */
+  kitInstrument: number[][];
   noteCount: number;
 }
 
@@ -141,5 +145,11 @@ export function compilePattern(
   for (const n of notes) {
     words.push(n.track, n.start, n.length, n.pitch, n.velocity, n.instrument);
   }
-  return { words: Int32Array.from(words), auditionIndex, noteCount };
+  return {
+    words: Int32Array.from(words),
+    auditionIndex,
+    trackInstrument,
+    kitInstrument,
+    noteCount,
+  };
 }

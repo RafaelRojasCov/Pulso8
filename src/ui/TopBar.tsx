@@ -1,0 +1,171 @@
+import { ChevronsUpDown, Play, Redo2, Repeat, Square, Undo2 } from 'lucide-react';
+import { playback, usePlayback } from '../audio/playback';
+import { es } from '../i18n/es';
+import { useStudio } from '../song/store';
+import type { ScaleKind } from '../song/types';
+import { Field } from './components/Field';
+import { IconButton } from './components/Button';
+import { Logo } from './components/Logo';
+import { NumberField } from './components/NumberField';
+import { Segmented } from './components/Segmented';
+import { Select } from './components/Select';
+import { TextField } from './components/TextField';
+import { Tooltip } from './components/Tooltip';
+import { SHORTCUTS } from './keys';
+
+const MIN_BPM = 60;
+const MAX_BPM = 240;
+
+const METERS = [
+  { value: 3 as const, label: '3/4' },
+  { value: 4 as const, label: '4/4' },
+];
+const ROOTS = es.notes.map((label, root) => ({ value: String(root), label }));
+const SCALES = (Object.keys(es.scales) as ScaleKind[]).map((value) => ({
+  value,
+  label: es.scales[value].name,
+}));
+const OUTPUTS = [
+  { value: 'clean' as const, label: es.topBar.outputs.clean },
+  { value: 'tv' as const, label: es.topBar.outputs.tv },
+];
+
+const t = es.topBar;
+
+export function TopBar() {
+  return (
+    <header
+      aria-label={t.label}
+      className="col-span-2 grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line bg-panel px-4"
+    >
+      <div className="flex min-w-0 items-center gap-4">
+        <Logo />
+        <SongTitle />
+      </div>
+      <div className="flex items-center gap-4">
+        <Transport />
+        <SongSettings />
+      </div>
+      <div className="flex items-center justify-end gap-1">
+        <History />
+      </div>
+    </header>
+  );
+}
+
+function SongTitle() {
+  const title = useStudio((s) => s.song.title);
+  const edit = useStudio((s) => s.edit);
+  return (
+    <Tooltip label={t.songTitle} hint={t.songTitleHint}>
+      <span className="min-w-0">
+        <TextField
+          label={t.songTitle}
+          value={title}
+          onCommit={(next) => edit((song) => void (song.title = next))}
+          className="h-8 w-full max-w-52 px-2 text-title font-medium"
+        />
+      </span>
+    </Tooltip>
+  );
+}
+
+function Transport() {
+  const { playing, loop } = usePlayback();
+  return (
+    <div className="flex items-center gap-2">
+      <IconButton
+        size="lg"
+        variant="primary"
+        solid
+        icon={playing ? Square : Play}
+        label={playing ? t.stop : t.play}
+        hint={playing ? t.stopHint : t.playHint}
+        shortcut={SHORTCUTS.toggle}
+        onClick={playback.toggle}
+      />
+      <IconButton
+        icon={Repeat}
+        label={t.loop}
+        hint={loop ? t.loopOn : t.loopOff}
+        pressed={loop}
+        onClick={() => playback.setLoop(!loop)}
+      />
+    </div>
+  );
+}
+
+function SongSettings() {
+  const bpm = useStudio((s) => s.song.bpm);
+  const beatsPerBar = useStudio((s) => s.song.beatsPerBar);
+  const scale = useStudio((s) => s.song.scale);
+  const output = useStudio((s) => s.song.output);
+  const { edit, beginGesture, endGesture } = useStudio.getState();
+  return (
+    <div role="group" aria-label={t.settings} className="flex gap-3 rounded-well bg-sunken px-2 pt-1 pb-1.5">
+      <Field label={t.tempo} hint={t.tempoHint}>
+        <div className="relative">
+          <NumberField
+            label={t.tempo}
+            value={bpm}
+            min={MIN_BPM}
+            max={MAX_BPM}
+            onChange={(next) => edit((song) => void (song.bpm = next))}
+            onGestureStart={beginGesture}
+            onGestureEnd={endGesture}
+            className="w-14"
+          />
+          <ChevronsUpDown
+            size={14}
+            aria-hidden
+            className="pointer-events-none absolute top-1/2 right-1 -translate-y-1/2 text-ink-soft"
+          />
+        </div>
+      </Field>
+      <Field label={t.meter} hint={t.meterHint}>
+        <Segmented
+          label={t.meter}
+          value={beatsPerBar}
+          options={METERS}
+          onChange={(next) => edit((song) => void (song.beatsPerBar = next))}
+        />
+      </Field>
+      <Field label={t.scale} hint={`${t.scaleHint} ${es.scales[scale.kind].hint}`}>
+        <Select
+          label={t.scaleRoot}
+          value={String(scale.root)}
+          options={ROOTS}
+          onChange={(next) => edit((song) => void (song.scale.root = Number(next)))}
+          className="w-16"
+        />
+        <Select
+          label={t.scaleKind}
+          value={scale.kind}
+          options={SCALES}
+          onChange={(next) => edit((song) => void (song.scale.kind = next))}
+          className="w-32"
+        />
+      </Field>
+      <Field label={t.output} hint={t.outputHint[output]}>
+        <Segmented
+          label={t.output}
+          value={output}
+          options={OUTPUTS}
+          onChange={(next) => edit((song) => void (song.output = next))}
+        />
+      </Field>
+    </div>
+  );
+}
+
+function History() {
+  const canUndo = useStudio((s) => s.canUndo);
+  const canRedo = useStudio((s) => s.canRedo);
+  const { undo, redo } = useStudio.getState();
+  return (
+    <>
+      <IconButton icon={Undo2} label={t.undo} shortcut={SHORTCUTS.undo} disabled={!canUndo} onClick={undo} />
+      <IconButton icon={Redo2} label={t.redo} shortcut={SHORTCUTS.redo} disabled={!canRedo} onClick={redo} />
+    </>
+  );
+}

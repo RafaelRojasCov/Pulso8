@@ -23,7 +23,7 @@ const SCALE_KINDS: readonly ScaleKind[] = [
 const TRACK_KINDS: readonly TrackKind[] = ['pulse', 'pulse', 'triangle', 'noise', 'dpcm'];
 const MAX_STEPS = 32;
 const MAX_NOTES = 8192;
-const MAX_PATTERNS = 128;
+export const MAX_PATTERNS = 128;
 const MAX_KIT = 8;
 
 export function serializeSong(song: Song): string {

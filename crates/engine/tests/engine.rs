@@ -98,14 +98,16 @@ fn volume_without_release_is_silent_at_note_end() {
 
 #[test]
 fn volume_combines_sequence_velocity_and_track() {
-    // (secuencia, fuerza, pista, esperado)
+    // (secuencia, fuerza, volumen de pista en %, esperado). La pista no pasa por el registro
+    // de volumen del chip sino por el mezclador, y el osciloscopio lo refleja.
     for (seq, velocity, track, expected) in [
-        (15, 15, 15, 15),
-        (10, 10, 10, 4),
-        (1, 1, 1, 1),
-        (8, 15, 15, 8),
-        (0, 15, 15, 0),
-        (15, 0, 15, 0),
+        (15, 15, 100, 15),
+        (10, 10, 100, 7),
+        (1, 1, 100, 1),
+        (8, 15, 100, 8),
+        (0, 15, 100, 0),
+        (15, 0, 100, 0),
+        (15, 15, 40, 6),
         (15, 15, 0, 0),
     ] {
         let mut song = Song::with_notes(&[(0, 0, 96, 81)]);
@@ -125,7 +127,7 @@ fn volume_combines_sequence_velocity_and_track() {
 
 #[test]
 fn silent_velocity_or_track_volume_keeps_triangle_and_dpcm_quiet() {
-    for (velocity, volume) in [(0, 15), (15, 0)] {
+    for (velocity, volume) in [(0, 100), (15, 0)] {
         let mut song = dpcm_song(96);
         song.notes.push(Note {
             track: 2,
@@ -713,6 +715,159 @@ fn play_and_preview_of_dpcm_hold_the_track_until_preview_off() {
     assert!(sounds(&engine, 4));
 }
 
+// --- Volumen de pista ---
+
+/// Huella de una señal: FNV-1a sobre los bits de cada muestra.
+fn fingerprint(signal: &[f32]) -> u64 {
+    signal.iter().fold(0xcbf2_9ce4_8422_2325, |hash, sample| {
+        (hash ^ u64::from(sample.to_bits())).wrapping_mul(0x0100_0000_01b3)
+    })
+}
+
+/// Mayor salto entre dos muestras seguidas.
+fn biggest_step(signal: &[f32]) -> f32 {
+    signal
+        .windows(2)
+        .fold(0.0, |m, w| m.max((w[1] - w[0]).abs()))
+}
+
+/// Las huellas se tomaron con el motor de antes del volumen por pista (rama main), en macOS:
+/// la biblioteca matemática de otros sistemas puede redondear distinto los filtros.
+#[test]
+#[cfg_attr(not(target_os = "macos"), ignore = "huella tomada en macOS")]
+fn full_volume_sounds_exactly_as_before() {
+    for (rate, tv, expected) in [
+        (48_000.0, true, 0x239b_d7a1_8297_0689_u64),
+        (44_100.0, false, 0xbd07_d396_640b_0980),
+    ] {
+        let mut song = dense_song();
+        song.tv = tv;
+        let mut engine = engine_at(rate, &song);
+        engine.play(0.0);
+        let mut out = render(&mut engine, 100_000);
+        engine.preview(2, 0, 50, 15);
+        out.extend(render(&mut engine, 20_000));
+        engine.preview_off();
+        out.extend(render(&mut engine, 20_000));
+        assert_eq!(fingerprint(&out), expected, "{rate}");
+    }
+}
+
+#[test]
+fn zero_volume_is_exact_silence() {
+    let mut song = dense_song();
+    for track in &mut song.tracks {
+        track.volume = 0;
+    }
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    engine.preview(2, 0, 50, 15);
+    assert_eq!(peak(&render(&mut engine, 100_000)), 0.0);
+    for track in 0..5 {
+        assert!(!sounds(&engine, track), "pista {track}");
+    }
+}
+
+#[test]
+fn zero_volume_sounds_like_the_track_without_notes() {
+    // El triángulo no entra: sin notas descansa en 15, no en 0.
+    for track in [0, 1, 3, 4] {
+        let mut quiet = dense_song();
+        quiet.tracks[track as usize].volume = 0;
+        let mut without = dense_song();
+        without.notes.retain(|note| note.track != track);
+        let (mut a, mut b) = (engine(&quiet), engine(&without));
+        a.play(0.0);
+        b.play(0.0);
+        assert!(
+            render(&mut a, 60_000) == render(&mut b, 60_000),
+            "pista {track}"
+        );
+    }
+}
+
+#[test]
+fn volume_scales_every_kind_including_triangle_and_samples() {
+    let mut songs = vec![
+        (0, Song::with_notes(&[(0, 0, 384, 69)])),
+        (2, Song::with_notes(&[(2, 0, 384, 57)])),
+        (3, Song::with_notes(&[(3, 0, 384, 4)])),
+        (4, dpcm_song(384)),
+    ];
+    songs[2].1.instruments[0].timbre = Seq::none();
+    for (track, song) in songs {
+        let swing_at = |volume: i32| {
+            let mut song = song.clone();
+            song.tracks[track].volume = volume;
+            let mut engine = engine(&song);
+            engine.play(0.0);
+            render(&mut engine, 2_400);
+            swing(&render(&mut engine, 4_800))
+        };
+        let (full, half) = (swing_at(100), swing_at(50));
+        assert!(full > 0.01, "pista {track}: {full}");
+        // El mezclador del chip no es lineal: a la mitad de nivel suena algo más de la mitad.
+        let ratio = half / full;
+        assert!((0.45..0.65).contains(&ratio), "pista {track}: {ratio}");
+    }
+}
+
+#[test]
+fn scope_follows_the_volume() {
+    let mut song = Song::with_notes(&[(0, 0, 96, 81)]);
+    song.tracks[0].volume = 50;
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    render(&mut engine, 1000);
+    let top = engine.scope(0).iter().fold(0.0f32, |m, v| m.max(*v));
+    assert_eq!(top, 0.5);
+}
+
+#[test]
+fn volume_change_while_playing_fades_without_clicks() {
+    let mut song = Song::with_notes(&[(0, 0, 384, 69)]);
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    let before = render(&mut engine, 4_800);
+    song.tracks[0].volume = 0;
+    load(&mut engine, &song);
+    let fade = render(&mut engine, 4_800);
+    // Ningún salto mayor que los de la propia onda.
+    assert!(biggest_step(&fade) <= biggest_step(&before));
+    // Se nota al momento, pero no de golpe: a los 5 ms aún suena…
+    assert!(swing(&fade[..240]) > 0.5 * swing(&before[..240]));
+    // …y en 20 ms ya no: solo queda lo que tarda en asentarse el filtro.
+    assert!(biggest_step(&fade[1_000..]) < 1e-3);
+    // Y vuelve igual de suave.
+    song.tracks[0].volume = 100;
+    load(&mut engine, &song);
+    let back = render(&mut engine, 4_800);
+    assert!(biggest_step(&back) <= biggest_step(&before));
+    assert!(biggest_step(&back[1_000..]) > 0.95 * biggest_step(&before));
+}
+
+#[test]
+fn changing_the_volume_of_a_resting_track_makes_no_sound() {
+    // El triángulo descansa en 15: bajarle el volumen no debe oírse como un golpe.
+    let mut song = Song::default();
+    song.tracks[2].volume = 30;
+    let mut engine = engine(&song);
+    assert_eq!(peak(&render(&mut engine, 1_000)), 0.0);
+    for volume in [100, 0, 70] {
+        song.tracks[2].volume = volume;
+        load(&mut engine, &song);
+        assert_eq!(peak(&render(&mut engine, 2_000)), 0.0, "{volume}");
+    }
+    // Y la primera nota sale con el volumen puesto, sin arrastrar el cambio.
+    engine.play(0.0);
+    engine.preview(2, 0, 57, 15);
+    let quiet = swing(&render(&mut engine, 4_800));
+    let mut loud = common::engine(&Song::default());
+    loud.preview(2, 0, 57, 15);
+    let ratio = quiet / swing(&render(&mut loud, 4_800));
+    assert!((0.6..0.85).contains(&ratio), "{ratio}");
+}
+
 // --- Salida ---
 
 #[test]
@@ -834,7 +989,8 @@ fn bad_magic_version_or_truncated_is_error_and_keeps_old_song() {
         (good[..good.len() - 1].to_vec(), SongError::Truncated),
         (vec![0; MAX_WORDS + 1], SongError::TooLarge),
         (with(0, 1), SongError::BadMagic),
-        (with(1, 2), SongError::BadVersion),
+        (with(1, 1), SongError::BadVersion), // la versión anterior, sin volumen en %
+        (with(1, 3), SongError::BadVersion),
         (with(2, 5_999), SongError::BadValue),
         (with(2, 24_001), SongError::BadValue),
         (with(3, -1), SongError::BadValue),
@@ -951,7 +1107,7 @@ fn garbage_never_panics() {
         let mut words: Vec<i32> = (0..len).map(|_| random.word()).collect();
         // La mitad, con cabecera creíble para llegar más adentro.
         if len > 16 && random.below(2) == 0 {
-            words[..10].copy_from_slice(&[0x50554C38, 1, 12_000, 0, 384, 2, 1, 8, 1, 3]);
+            words[..10].copy_from_slice(&[0x50554C38, 2, 12_000, 0, 384, 2, 1, 8, 1, 3]);
         }
         let _ = engine.load_song(&words);
         exercise(&mut engine, &mut random);

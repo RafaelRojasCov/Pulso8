@@ -14,7 +14,8 @@ const MAX_NOTES: usize = 8192;
 const MAX_SAMPLES: usize = 16;
 
 const MAGIC: i32 = 0x50554C38;
-const VERSION: i32 = 1;
+/// 2: la segunda palabra de cada pista es su volumen en el mezclador, de 0 a 100 %.
+const VERSION: i32 = 2;
 const HEADER_WORDS: usize = 16;
 const TRACK_WORDS: usize = 4;
 const INSTRUMENT_WORDS: usize = 144;
@@ -49,16 +50,18 @@ pub enum Kind {
 #[derive(Debug, Clone, Copy)]
 pub struct Track {
     pub kind: Kind,
-    volume: u8,
+    /// Volumen en el mezclador, de 0.0 a 1.0. A 1.0 suena como el chip sin más.
+    pub volume: f32,
     pub muted: bool,
     /// Canal del chip; ninguno si ya los ocupan pistas anteriores del mismo tipo.
     pub slot: Option<usize>,
 }
 
 impl Track {
-    /// Volumen 0..=15 con el que suena: 0 si está silenciada.
+    /// Volumen 0..=15 del registro del chip: 0 si está silenciada. El volumen de la pista no
+    /// entra aquí sino en el mezclador, para que también valga en el triángulo y el DPCM.
     pub fn gain(&self) -> u8 {
-        if self.muted { 0 } else { self.volume }
+        if self.muted { 0 } else { 15 }
     }
 }
 
@@ -168,7 +171,7 @@ impl Song {
             }
             self.tracks.push(Track {
                 kind,
-                volume: level(word[1]),
+                volume: percent(word[1]),
                 muted: word[2] != 0,
                 slot,
             });
@@ -300,6 +303,11 @@ fn index(word: i32, len: usize) -> Result<usize, SongError> {
 /// Volumen o fuerza, acotado a 0..=15.
 pub fn level(word: i32) -> u8 {
     word.clamp(0, 15) as u8
+}
+
+/// Volumen en %, acotado a 0..=100, como fracción de 0.0 a 1.0 (100 % da 1.0 exacto).
+fn percent(word: i32) -> f32 {
+    word.clamp(0, 100) as f32 / 100.0
 }
 
 /// Largo, loop, salida y 32 valores.

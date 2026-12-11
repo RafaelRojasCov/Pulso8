@@ -43,6 +43,7 @@ impl Default for Instr {
 #[derive(Clone, Copy)]
 pub struct Track {
     pub kind: i32,
+    /// Volumen en el mezclador, de 0 a 100 %.
     pub volume: i32,
     pub muted: bool,
 }
@@ -82,7 +83,7 @@ impl Default for Song {
             tracks: [PULSE, PULSE, TRIANGLE, NOISE, DPCM]
                 .map(|kind| Track {
                     kind,
-                    volume: 15,
+                    volume: 100,
                     muted: false,
                 })
                 .to_vec(),
@@ -114,7 +115,7 @@ impl Song {
         let options = i32::from(self.tv) | (i32::from(self.looping) << 1);
         let mut w = vec![
             0x50554C38,
-            1,
+            2,
             self.bpm_x100,
             self.loop_start,
             self.loop_end,

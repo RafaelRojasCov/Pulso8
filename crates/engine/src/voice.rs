@@ -4,7 +4,7 @@ use crate::blip::Blip;
 use crate::channel::Channel;
 use crate::dpcm::Dpcm;
 use crate::macros::Cursor;
-use crate::mixer::nes_mix;
+use crate::mixer::{Fader, nes_mix_gained};
 use crate::noise::Noise;
 use crate::pulse::Pulse;
 use crate::song::{DPCM, Instrument, NOISE, Note, SLOTS, TRIANGLE};
@@ -122,6 +122,9 @@ fn mix_volume(sequence: i32, velocity: u8, gain: u8) -> u8 {
     }
 }
 
+/// Duración del fundido al cambiar el volumen de una pista que suena, en segundos.
+const FADE_SECONDS: f64 = 0.02;
+
 /// Los cinco canales del 2A03 y la síntesis de su mezcla.
 pub struct Chip {
     pulses: [Pulse; 2],
@@ -134,6 +137,10 @@ pub struct Chip {
     /// Niveles y mezcla ya enviados a `blip`.
     levels: [u8; SLOTS],
     mix: f32,
+    /// Volumen de cada canal en el mezclador.
+    faders: [Fader; SLOTS],
+    /// Muestras que dura un fundido.
+    fade_len: u32,
     blip: Blip,
 }
 
@@ -148,12 +155,30 @@ impl Chip {
             cycles_per_sample: CPU_HZ / sample_rate,
             levels: [0; SLOTS],
             mix: 0.0,
+            faders: [Fader::new(); SLOTS],
+            fade_len: (sample_rate * FADE_SECONDS).round() as u32,
             blip: Blip::new(),
         };
         // El nivel de reposo (el triángulo descansa en 15) es el punto de partida, no un salto.
         chip.levels = chip.current_levels();
-        chip.mix = mix(chip.levels);
+        chip.mix = chip.mixed(chip.levels);
         chip
+    }
+
+    /// Pone el volumen de un canal en el mezclador. Si suena, llega con un fundido corto para
+    /// no hacer clic. Si no, salta: su nivel de reposo solo cambiaría la componente continua,
+    /// que no se oye, así que el cambio se absorbe sin mover la salida.
+    pub fn set_volume(&mut self, slot: usize, volume: f32, sounding: bool) {
+        let fader = &mut self.faders[slot];
+        if fader.target() == volume {
+            return;
+        }
+        if sounding {
+            fader.glide(volume, self.fade_len);
+        } else {
+            fader.snap(volume);
+            self.mix = self.mixed(self.levels);
+        }
     }
 
     /// Calla un canal.
@@ -212,7 +237,11 @@ impl Chip {
     /// Genera la muestra `index` del bloque. Los canales inactivos no corren.
     pub fn run(&mut self, index: usize, active: [bool; SLOTS]) {
         let start = index as f64;
-        self.emit(start);
+        let mut fading = false;
+        for fader in &mut self.faders {
+            fading |= fader.advance();
+        }
+        self.emit(start, fading);
         let mut next = [f64::INFINITY; SLOTS];
         for slot in 0..SLOTS {
             if active[slot] {
@@ -233,7 +262,7 @@ impl Chip {
             self.channel_mut(slot).clock();
             next[slot] += self.channel(slot).cycles_to_next();
             let offset = (at / self.cycles_per_sample * POSITION_STEPS).floor() / POSITION_STEPS;
-            self.emit(start + offset);
+            self.emit(start + offset, false);
         }
         for slot in 0..SLOTS {
             if active[slot] {
@@ -247,21 +276,26 @@ impl Chip {
         self.blip.read(out);
     }
 
-    /// Nivel de un canal, de 0 a 1.
+    /// Nivel de un canal, de 0 a 1, con su volumen aplicado.
     pub fn level(&self, slot: usize) -> f32 {
         let max = if slot == DPCM { 127.0 } else { 15.0 };
-        f32::from(self.levels[slot]) / max
+        f32::from(self.levels[slot]) / max * self.faders[slot].value()
     }
 
-    /// Registra en `pos` el salto de la mezcla, si algún nivel ha cambiado.
-    fn emit(&mut self, pos: f64) {
+    /// Registra en `pos` el salto de la mezcla, si algún nivel ha cambiado o si `fading`
+    /// (un volumen se está moviendo).
+    fn emit(&mut self, pos: f64, fading: bool) {
         let levels = self.current_levels();
-        if levels != self.levels {
+        if fading || levels != self.levels {
             self.levels = levels;
-            let mix = mix(levels);
+            let mix = self.mixed(levels);
             self.blip.add_delta(pos, mix - self.mix);
             self.mix = mix;
         }
+    }
+
+    fn mixed(&self, levels: [u8; SLOTS]) -> f32 {
+        nes_mix_gained(levels, self.faders.map(|fader| fader.value()))
     }
 
     fn current_levels(&self) -> [u8; SLOTS] {
@@ -291,8 +325,4 @@ impl Chip {
             _ => &mut self.pulses[slot],
         }
     }
-}
-
-fn mix([p1, p2, triangle, noise, dpcm]: [u8; SLOTS]) -> f32 {
-    nes_mix(p1, p2, triangle, noise, dpcm)
 }

@@ -169,7 +169,8 @@ impl Engine {
         }
     }
 
-    /// Últimas 256 muestras del canal de la pista, de 0 a 1, de la más antigua a la más nueva.
+    /// Últimas 256 muestras del canal de la pista, de 0 a 1 por su volumen, de la más antigua
+    /// a la más nueva.
     pub fn scope(&self, track: usize) -> &[f32; SCOPE_LEN] {
         self.song
             .tracks

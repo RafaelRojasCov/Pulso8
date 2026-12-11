@@ -122,7 +122,7 @@ Una aplicación para componer pistas musicales de 8 bits para juegos retro, con 
 |---|---|---|
 | Pistas | 5 fijas: pulso 1, pulso 2, triángulo, ruido, samples | Hasta 16, de cualquiera de esos tipos |
 | Notas a la vez por pista | 1 | Hasta 8 |
-| Volumen por pista | Sí; en triángulo y samples, solo activar o silenciar (como el chip) | Sí |
+| Volumen por pista | Sí, de 0 a 100 %, en el mezclador del chip: vale también para el triángulo y los samples | Sí |
 | Paneo y efectos | No (la NES es mono) | Sí |
 | Mezcla | La del chip | Suma normal, con limitador |
 

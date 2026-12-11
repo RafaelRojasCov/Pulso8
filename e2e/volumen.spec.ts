@@ -70,6 +70,8 @@ test('cada pista tiene su volumen: se mueve de todas las formas, se oye al momen
   await knob(page, 'Armonía').hover();
   await page.mouse.wheel(0, 2500);
   await expect(knob(page, 'Armonía')).toHaveAttribute('aria-valuenow', '0');
+  // Se aparta el cursor: su explicación taparía el mando de la fila de abajo.
+  await page.mouse.move(700, 5);
   await knob(page, 'Bajo').focus();
   await page.keyboard.press('Home');
   await knob(page, 'Ruido').focus();

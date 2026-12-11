@@ -144,8 +144,8 @@ export function Knob({ label, tip, hint, value: stored, min, max, defaultValue, 
 
   const onPointerDown = (event: PointerEvent<HTMLDivElement>) => {
     if (event.button !== 0) return;
-    event.preventDefault();
-    event.currentTarget.focus({ preventScroll: true });
+    // Sin evitar lo de por defecto: el clic le da el foco (sin anillo, porque es con el ratón)
+    // y luego valen las flechas; `select-none` impide que el arrastre seleccione texto.
     event.currentTarget.setPointerCapture?.(event.pointerId);
     begin('drag');
     drag.current = { y: event.clientY, value, fine: event.altKey };
@@ -195,7 +195,7 @@ export function Knob({ label, tip, hint, value: stored, min, max, defaultValue, 
         onKeyDown={onKeyDown}
         onKeyUp={() => mode.current === 'keys' && finish()}
         onBlur={finish}
-        className="flex size-6 shrink-0 cursor-ns-resize touch-none items-center justify-center rounded-control transition-colors hover:bg-raised-hover"
+        className="flex size-6 shrink-0 cursor-ns-resize touch-none items-center select-none justify-center rounded-control transition-colors hover:bg-raised-hover"
       >
         <svg width={SIZE} height={SIZE} viewBox={`0 0 ${SIZE} ${SIZE}`} aria-hidden>
           <path d={arc(1)} fill="none" stroke="var(--color-edge)" strokeWidth={2} strokeLinecap="round" />

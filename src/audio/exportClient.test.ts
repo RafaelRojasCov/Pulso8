@@ -40,6 +40,14 @@ describe('prepareExport', () => {
     expect(prepareExport(song, song.patterns[0]!.id)).toEqual({ error: 'nothing-to-export' });
   });
 
+  test('con todas las pistas a 0 % de volumen: error «nothing-to-export»', () => {
+    const song = demoSong();
+    song.tracks.forEach((t) => (t.volume = 0));
+    expect(prepareExport(song, song.patterns[0]!.id)).toEqual({ error: 'nothing-to-export' });
+    song.tracks[2]!.volume = 1;
+    expect(prepareExport(song, song.patterns[0]!.id)).not.toHaveProperty('error');
+  });
+
   test('con solo en una pista vacía: error «nothing-to-export»', () => {
     const song = createSong();
     song.patterns[0]!.notes.push(createNote({ trackId: song.tracks[0]!.id, start: 0, length: 24, pitch: 60 }));

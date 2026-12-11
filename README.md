@@ -10,6 +10,7 @@ Es la primera fase, «primer loop»:
 
 - Motor de audio propio en Rust, compilado a WebAssembly para el navegador y el escritorio: dos pulsos, triángulo, ruido y DPCM, con instrumentos de secuencias a 60 Hz.
 - Cinco pistas fijas (melodía, armonía, bajo, ruido y samples) con una nota a la vez por pista.
+- Volumen de cada pista, de 0 a 100 %, con un mando junto a su nombre: se arrastra, se gira con la rueda o se mueve con el teclado, y vale igual al reproducir, al escuchar un sonido y al exportar.
 - Patrones de 1 a 16 compases, en 3/4 o 4/4, de 60 a 240 de tempo, con escala elegida (el piano atenúa las notas que no son de la escala).
 - Cuadrícula de pasos y piano roll, con velocidad de cada nota, zoom y edición con ratón o teclado.
 - Biblioteca de sonidos originales (melodías, bajos, arpegios, batería y efectos) que se sueltan sobre una pista.

@@ -35,7 +35,7 @@ export const es = {
     readyHint: 'Elige dónde guardar el archivo.',
     nothingTitle: 'No hay nada que exportar',
     nothing:
-      'Este patrón no tiene ninguna nota que suene. Añade notas, o quita el silencio o el solo de las pistas, y vuelve a exportar.',
+      'Este patrón no tiene ninguna nota que suene. Añade notas, quita el silencio o el solo de las pistas, o sube su volumen, y vuelve a exportar.',
     cancel: 'Cancelar',
     run: 'Exportar',
     save: 'Guardar',

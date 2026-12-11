@@ -54,7 +54,7 @@
 
 ---
 
-### Tarea 1: Esqueleto y prueba de audio (fase 0)
+### Task 1: Esqueleto y prueba de audio (fase 0)
 
 **Archivos:** crear `Cargo.toml` (workspace), `crates/engine`, `crates/engine-wasm`, `package.json`, `vite.config.ts`, `src/main.tsx`, `src/spike/AudioSpike.tsx`, `public/pulso8-worklet.js`, `src-tauri/`, `.gitignore`, `scripts/build-wasm.sh`.
 
@@ -67,7 +67,7 @@
 - [ ] **Paso 5:** ejecutar 5 minutos en web y en `pnpm tauri dev`. **Pasa si** la deriva queda por debajo de 20 ms y Rafael no oye cortes. Si falla en Tauri, parar y replantear con el enfoque B.
 - [ ] **Paso 6:** commit `feat: esqueleto y prueba de audio`.
 
-### Tarea 2: Canales del chip
+### Task 2: Canales del chip
 
 **Archivos:** crear `tuning.rs`, `pulse.rs`, `triangle.rs`, `noise.rs`, `dpcm.rs` en `crates/engine/src/`, con pruebas en el mismo archivo.
 
@@ -107,7 +107,7 @@ assert_eq!(level_before_off, level_after_off);
 - [ ] **Paso 4:** `cargo test -p engine` → pasa.
 - [ ] **Paso 5:** commit `feat(engine): canales del 2A03`.
 
-### Tarea 3: Salida limpia y mezcla
+### Task 3: Salida limpia y mezcla
 
 **Archivos:** crear `blip.rs` y `mixer.rs`.
 
@@ -133,7 +133,7 @@ assert_eq!(nes_mix(0,0,0,0,0), 0.0);
 - [ ] **Paso 3:** implementar. `Blip` usa un núcleo sinc con ventana Blackman, de 16 muestras y 32 fases, normalizado a suma 1, y un acumulador `f64`. El escalón se calcula sobre la **mezcla ya combinada**, porque la del chip no es lineal. `Clean`: pasoaltos de 5 Hz y pasobajos de 14 kHz. `Tv`: pasoaltos de 90 y 440 Hz y pasobajos de 14 kHz.
 - [ ] **Paso 4:** pasa. **Paso 5:** commit `feat(engine): síntesis sin aliasing y mezcla`.
 
-### Tarea 4: Instrumentos, secuenciador y motor
+### Task 4: Instrumentos, secuenciador y motor
 
 **Archivos:** crear `macros.rs`, `song.rs`, `engine.rs`, `crates/engine/tests/engine.rs` y `crates/engine/tests/no_alloc.rs`.
 
@@ -170,6 +170,7 @@ Comportamiento:
 - Con salida, la parte anterior se sostiene mientras dura la nota y la salida suena al soltarla. Sin salida, la nota calla al terminar.
 - Volumen final: `secuencia × fuerza × pista / 225`, redondeado; mínimo 1 si los tres son mayores que 0. En triángulo, más de 0 es encendido.
 - Cada nota de pulso reinicia su fase.
+- Sin el bit de loop, la reproducción se detiene al llegar al fin del loop.
 
 - [ ] **Paso 1: pruebas que fallan**
 ```rust
@@ -190,7 +191,7 @@ fn render_and_load_do_not_allocate()                       // no_alloc.rs
 - [ ] **Paso 5:** prueba `cargo test -p engine --release --test engine -- --ignored perf`: 60 s de 5 pistas densas se generan en menos de 3 s.
 - [ ] **Paso 6:** commit `feat(engine): instrumentos y secuenciador`.
 
-### Tarea 5: El motor en el navegador
+### Task 5: El motor en el navegador
 
 **Archivos:** reescribir `crates/engine-wasm/src/lib.rs` y `public/pulso8-worklet.js`; crear `src/audio/wasm.ts` y `src/audio/player.ts`; borrar `src/spike/`.
 
@@ -206,7 +207,7 @@ export class Player {
   onFrame(cb: (f: { tick: number; playing: boolean; scopes: Float32Array[] }) => void): () => void;
   onError(cb: (message: string) => void): () => void;
 }
-export async function createEngine(sampleRate: number): Promise<OfflineEngine>; // wasm.ts, para exportar y probar
+export async function createEngine(sampleRate: number, wasm?: BufferSource): Promise<OfflineEngine>; // sin wasm, lo descarga; las pruebas en Node le pasan los bytes
 // OfflineEngine: load(words), play(tick), render(frames) -> { left, right }
 ```
 
@@ -215,7 +216,7 @@ export async function createEngine(sampleRate: number): Promise<OfflineEngine>; 
 - [ ] **Paso 3:** implementar. El worklet envía posición y ondas unas 60 veces por segundo. Al cambiar la salida de audio, `Player` reanuda; si no puede, llama a `onError`.
 - [ ] **Paso 4:** pasa. **Paso 5:** commit `feat: motor en el navegador`.
 
-### Tarea 6: La canción
+### Task 6: La canción
 
 **Archivos:** crear `types.ts`, `factory.ts`, `scales.ts`, `compile.ts`, `store.ts`, `file.ts` en `src/song/`, con sus `.test.ts`.
 
@@ -236,7 +237,7 @@ export interface Song { format: 'pulso8'; version: 1; title: string; bpm: number
   scale: { root: number; kind: ScaleKind }; output: 'clean' | 'tv'; tracks: Track[]; patterns: Pattern[] }
 
 export function createSong(): Song;
-export function compilePattern(song: Song, patternId: string, audition?: Instrument):
+export function compilePattern(song: Song, patternId: string, opts?: { audition?: Instrument; loop?: boolean }): // loop: true por defecto
   { words: Int32Array; auditionIndex: number; noteCount: number };
 export function serializeSong(song: Song): string;
 export function parseSong(text: string): { ok: true; song: Song } | { ok: false; reason: 'damaged' | 'newer' };
@@ -258,10 +259,10 @@ test('serializar y leer devuelve la misma canción')
 test('JSON roto → damaged; version 2 → newer; nota con valores imposibles → damaged')
 test('deshacer llega a 200 pasos y un arrastre es un solo paso')
 ```
-- [ ] **Paso 2:** fallan. **Paso 3:** implementar. Un pulso en solo y otro silenciado: gana silenciar. **Paso 4:** pasan.
+- [ ] **Paso 2:** fallan. **Paso 3:** implementar. Una pista en solo y silenciada a la vez queda en silencio. Índices de instrumento estables: primero los de las pistas en orden (con sus kits), luego los overrides y al final la audición, para que editar no corte lo que suena. Los samples llegan en la tarea 8; hasta entonces, cero. **Paso 4:** pasan.
 - [ ] **Paso 5:** commit `feat: modelo de canción`.
 
-### Tarea 7: Ventana, barra superior y atajos
+### Task 7: Ventana, barra superior y atajos
 
 **Archivos:** crear `src/ui/App.tsx`, `TopBar.tsx`, `useShortcuts.ts`, `src/i18n/es.ts`, `src/ui/theme.css`.
 
@@ -275,12 +276,12 @@ test('Cmd/Ctrl+Z deshace; con Mayús rehace; Cmd/Ctrl+S guarda')
 test('las filas Z–M y Q–P tocan la pista seleccionada')
 test('con el foco en un campo de texto, ninguna de ellas actúa, salvo guardar')  // Review Focus 2
 ```
-- [ ] **Paso 3:** implementar. Barra: título editable, reproducir, detener, loop, tempo, escala, selector de patrón, deshacer, salida Limpia o Televisor, y exportar. Cada control lleva una explicación al pasar el cursor.
+- [ ] **Paso 3:** implementar. Barra: título editable, reproducir, detener, loop, tempo, escala, selector de patrón, deshacer, salida Limpia o Televisor, y el hueco de exportar (el botón llega en la tarea 11). `useShortcuts` recibe las acciones como parámetro; guardar se conecta en la tarea 10. Cada control lleva una explicación al pasar el cursor.
 - [ ] **Paso 4:** pasan. **Paso 5:** commit `feat: ventana principal`.
 
-### Tarea 8: Sonidos y canción de ejemplo
+### Task 8: Sonidos y canción de ejemplo
 
-**Archivos:** crear `src/song/presets.ts`, `samples.ts`, `demo.ts`, `src/ui/SoundLibrary.tsx`.
+**Archivos:** crear `src/song/presets.ts`, `samples.ts`, `demo.ts`, `src/ui/SoundLibrary.tsx`; modificar `src/song/compile.ts`.
 
 **Produce:**
 ```ts
@@ -293,7 +294,7 @@ export function demoSong(): Song;                  // «Bosque»: 4 compases, us
 - [ ] **Paso 2:** fallan. **Paso 3:** implementar. `compilePattern` incluye `SAMPLES`. Un clic escucha; doble clic o arrastrar aplica a la pista; «Solo en este patrón» crea un override. Un preset de batería cambia el golpe seleccionado. Los que no sirven para la pista se ven atenuados y explican por qué.
 - [ ] **Paso 4:** pasan. **Paso 5:** commit `feat: sonidos y canción de ejemplo`.
 
-### Tarea 9: Cuadrícula y piano roll
+### Task 9: Cuadrícula y piano roll
 
 **Archivos:** crear `src/ui/pattern/{PatternView,TrackRow,StepGrid,MiniRoll,Scope}.tsx`, `src/ui/piano/{PianoRoll,Keyboard}.tsx`, `src/ui/piano/geometry.ts` y `src/song/steps.ts`.
 
@@ -312,7 +313,7 @@ export function isGridCompatible(p: Pattern, t: Track, hit?: number): boolean;  
   - Cabezal de reproducción y onda en `canvas`, sin pasar por el estado de React.
 - [ ] **Paso 4:** pasan. **Paso 5:** commit `feat: cuadrícula y piano roll`.
 
-### Tarea 10: Guardar, abrir y autoguardado
+### Task 10: Guardar, abrir y autoguardado
 
 **Archivos:** crear `src/platform/{files,web,tauri}.ts`, `src/song/autosave.ts`, `src/ui/UnsavedDialog.tsx`; modificar `src-tauri/`.
 
@@ -329,7 +330,7 @@ export interface FilePort {
 - [ ] **Paso 2:** fallan. **Paso 3:** implementar. Autoguardado en IndexedDB 3 s después del último cambio. Web: File System Access si existe; si no, descargar y subir; `beforeunload` al cerrar. Tauri: `plugin-dialog`, `plugin-fs`, `onCloseRequested` y asociación de `.pulso8`.
 - [ ] **Paso 4:** pasan. **Paso 5:** commit `feat: guardar y abrir`.
 
-### Tarea 11: Exportar el loop en WAV
+### Task 11: Exportar el loop en WAV
 
 **Archivos:** crear `src/audio/wav.ts`, `src/audio/exportWorker.ts`, `src/audio/renderLoop.ts`, `src/ui/ExportDialog.tsx`.
 
@@ -352,7 +353,7 @@ test('patrón vacío o todo silenciado → error "nothing-to-export", sin archiv
 - [ ] **Paso 2:** fallan. **Paso 3:** implementar. El diálogo ofrece 44,1 o 48 kHz, muestra el progreso y, si falla, el motivo. **Paso 4:** pasan.
 - [ ] **Paso 5:** commit `feat: exportar loop en WAV`.
 
-### Tarea 12: Verificación final en web y macOS
+### Task 12: Verificación final en web y macOS
 
 **Archivos:** crear `e2e/primer-loop.spec.ts`, `playwright.config.ts`, `README.md`.
 

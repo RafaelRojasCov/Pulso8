@@ -1,4 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
+import { es } from '../i18n/es';
 import { createAutosave, type KeyValue, AUTOSAVE_KEY, RESCUE_KEY } from './autosave';
 import { createSong } from './factory';
 import { parseSong, serializeSong } from './file';
@@ -22,7 +23,6 @@ function setup(initial: Record<string, unknown> = {}) {
   const autosave = createAutosave({
     studio: store,
     kv: mem.kv,
-    delay: 3000,
     onRestore: (song, dirty) => {
       restored.push({ title: song.title, dirty });
       store.getState().replaceSong(song, { dirty });
@@ -43,16 +43,17 @@ beforeEach(() => vi.useFakeTimers());
 afterEach(() => vi.useRealTimers());
 
 describe('guardar', () => {
-  test('3 s después del último cambio, con la canción y si estaba sin guardar', async () => {
+  test('medio segundo después del primer cambio, con lo último y si estaba sin guardar', async () => {
     const t = setup();
     await t.autosave.restore();
     t.autosave.start();
     t.edit('Uno');
-    await vi.advanceTimersByTimeAsync(2900);
+    await vi.advanceTimersByTimeAsync(300);
     t.edit('Dos');
-    await vi.advanceTimersByTimeAsync(2900);
+    await vi.advanceTimersByTimeAsync(150);
     expect(t.kv.set).not.toHaveBeenCalled();
-    await vi.advanceTimersByTimeAsync(200);
+    // Un cambio nuevo no aplaza lo que ya esperaba: lo que acabe la aplicación pierde menos de 1 s.
+    await vi.advanceTimersByTimeAsync(50);
     expect(t.kv.set).toHaveBeenCalledTimes(1);
     const value = t.data.get(AUTOSAVE_KEY) as { text: string; dirty: boolean };
     expect(value.dirty).toBe(true);
@@ -66,7 +67,7 @@ describe('guardar', () => {
     t.autosave.start();
     t.edit();
     t.store.getState().markSaved(t.store.getState().song);
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect((t.data.get(AUTOSAVE_KEY) as { dirty: boolean }).dirty).toBe(false);
   });
 
@@ -95,11 +96,77 @@ describe('guardar', () => {
     t.autosave.start();
     t.kv.set.mockRejectedValueOnce(new Error('cuota'));
     t.edit('Uno');
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     t.edit('Dos');
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect(t.kv.set).toHaveBeenCalledTimes(2);
     expect(t.data.has(AUTOSAVE_KEY)).toBe(true);
+  });
+
+  test('mientras se arrastra, escribe como mucho cada medio segundo y nunca dos a la vez', async () => {
+    const t = setup();
+    await t.autosave.restore();
+    t.autosave.start();
+    // Un almacén lento: cada escritura tarda más que el intervalo.
+    let inFlight = 0;
+    let most = 0;
+    t.kv.set.mockImplementation(async (key: string, value: unknown) => {
+      inFlight += 1;
+      most = Math.max(most, inFlight);
+      await new Promise((resolve) => setTimeout(resolve, 700));
+      t.data.set(key, value);
+      inFlight -= 1;
+    });
+    // Un arrastre de 3 s: un cambio por fotograma.
+    for (let ms = 0; ms < 3000; ms += 16) {
+      t.edit(`Paso ${ms}`);
+      await vi.advanceTimersByTimeAsync(16);
+    }
+    t.edit('Final');
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(most).toBe(1);
+    // Sin almacén lento serían 6; con uno que tarda 700 ms se juntan.
+    expect(t.kv.set.mock.calls.length).toBeLessThanOrEqual(6);
+    expect(t.kv.set.mock.calls.length).toBeGreaterThanOrEqual(3);
+    const parsed = parseSong((t.data.get(AUTOSAVE_KEY) as { text: string }).text);
+    expect(parsed.ok && parsed.song.title).toBe('Final');
+  });
+
+  test('flush durante una escritura espera también a lo último', async () => {
+    const t = setup();
+    await t.autosave.restore();
+    t.autosave.start();
+    let release!: () => void;
+    t.kv.set.mockImplementationOnce(async (key: string, value: unknown) => {
+      await new Promise<void>((resolve) => (release = resolve));
+      t.data.set(key, value);
+    });
+    t.edit('Uno');
+    await vi.advanceTimersByTimeAsync(500);
+    t.edit('Dos');
+    const flushed = t.autosave.flush();
+    let done = false;
+    void flushed.then(() => (done = true));
+    await vi.advanceTimersByTimeAsync(0);
+    expect(done).toBe(false);
+    release();
+    await flushed;
+    const parsed = parseSong((t.data.get(AUTOSAVE_KEY) as { text: string }).text);
+    expect(parsed.ok && parsed.song.title).toBe('Dos');
+  });
+
+  test('si no se puede escribir, avisa una vez por sesión de lo que supone', async () => {
+    const t = setup();
+    await t.autosave.restore();
+    t.autosave.start();
+    t.kv.set.mockRejectedValue(new Error('cuota'));
+    for (const title of ['Uno', 'Dos', 'Tres']) {
+      t.edit(title);
+      await vi.advanceTimersByTimeAsync(600);
+    }
+    expect(t.kv.set).toHaveBeenCalledTimes(3);
+    expect(t.notify).toHaveBeenCalledTimes(1);
+    expect(t.notify).toHaveBeenCalledWith(es.file.autosaveFailed);
   });
 
   test('los guardados se escriben en orden', async () => {
@@ -116,9 +183,9 @@ describe('guardar', () => {
       order.push((value as { text: string }).text.includes('Dos') ? 'Dos' : 'otro');
     });
     t.edit('Uno');
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     t.edit('Dos');
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect(order).toEqual([]);
     release();
     await vi.advanceTimersByTimeAsync(0);
@@ -153,11 +220,11 @@ describe('recuperar', () => {
     expect(await t.autosave.restore()).toBe('rescued');
     expect(t.data.get(RESCUE_KEY)).toEqual(damaged);
     expect(t.restored).toEqual([]);
-    expect(t.notify).toHaveBeenCalledWith(expect.stringContaining('copia'));
+    expect(t.notify).toHaveBeenCalledWith(es.file.rescued);
     // Con la copia a salvo, ya se puede autoguardar.
     t.autosave.start();
     t.edit();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect((t.data.get(AUTOSAVE_KEY) as { text: string }).text).not.toBe('{ roto');
     expect(t.data.get(RESCUE_KEY)).toEqual(damaged);
   });
@@ -174,7 +241,7 @@ describe('recuperar', () => {
     expect(await t.autosave.restore()).toBe('unavailable');
     t.autosave.start();
     t.edit();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect(t.data.get(AUTOSAVE_KEY)).toBe('roto');
     expect(t.notify).toHaveBeenCalled();
   });
@@ -185,7 +252,7 @@ describe('recuperar', () => {
     expect(await t.autosave.restore()).toBe('unavailable');
     t.autosave.start();
     t.edit();
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect(t.kv.set).not.toHaveBeenCalled();
     expect(t.notify).toHaveBeenCalled();
   });
@@ -229,7 +296,7 @@ describe('borrar', () => {
     t.edit('Uno');
     await t.autosave.clear();
     t.edit('Dos');
-    await vi.advanceTimersByTimeAsync(3000);
+    await vi.advanceTimersByTimeAsync(500);
     expect(t.data.has(AUTOSAVE_KEY)).toBe(true);
   });
 

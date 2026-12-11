@@ -68,7 +68,9 @@ export const es = {
       readOnly: 'el disco es de solo lectura',
     },
     rescued:
-      'No se pudo leer el autoguardado anterior. Se conservó una copia aparte y se empezó con la canción de ejemplo.',
+      'El autoguardado anterior estaba dañado y no se pudo recuperar, así que se empezó con la canción de ejemplo. Las canciones que guardaste en archivos no se han tocado.',
+    autosaveFailed:
+      'No se pudo autoguardar. Si Pulso8 se cierra de golpe, se perderían los cambios desde el último guardado en archivo. Guarda la canción en un archivo.',
     unavailable:
       'No se pudo leer el autoguardado: esta sesión no se guardará sola. Guarda la canción en un archivo.',
   },

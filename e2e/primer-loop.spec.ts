@@ -249,7 +249,7 @@ test.describe('el recorrido del primer loop', () => {
     await title.fill('Sobrevive');
     await title.press('Enter');
     await step(page, 'Caja de ruido', 1, 1).click();
-    // El autoguardado espera 3 s tras el último cambio: se espera a que el valor esté guardado.
+    // El autoguardado escribe medio segundo después del cambio: se espera a que el valor esté guardado.
     await expect.poll(() => storedAutosave(page), { timeout: 10_000 }).toContain('Sobrevive');
     await page.reload();
     await expect(title).toHaveValue('Sobrevive');
@@ -258,7 +258,7 @@ test.describe('el recorrido del primer loop', () => {
     await expect(page.getByRole('img', { name: 'Cambios sin guardar' })).toBeVisible();
   });
 
-  test('recargar nada más editar (antes de los 3 s) no pierde el cambio', async ({ page }) => {
+  test('recargar nada más editar (antes del autoguardado) no pierde el cambio', async ({ page }) => {
     page.on('dialog', (dialog) => void dialog.accept());
     await openApp(page);
     const title = page.getByRole('textbox', { name: 'Nombre de la canción' });

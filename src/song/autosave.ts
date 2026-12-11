@@ -38,7 +38,7 @@ export type RestoreResult =
 export interface AutosaveDeps {
   studio: Pick<StoreApi<StudioState>, 'getState' | 'subscribe'>;
   kv?: KeyValue;
-  /** Milisegundos desde el último cambio. */
+  /** Milisegundos desde el primer cambio sin escribir: lo más que se pierde si la aplicación muere. */
   delay?: number;
   /** Cuánto se espera al almacén al arrancar. */
   readTimeout?: number;
@@ -58,7 +58,7 @@ function isStored(value: unknown): value is Stored {
 export function createAutosave({
   studio,
   kv = idbKeyValue,
-  delay = 3000,
+  delay = 500,
   readTimeout = 2000,
   onRestore,
   notify,
@@ -72,6 +72,10 @@ export function createAutosave({
   let unsubscribe: (() => void) | undefined;
   /** Las escrituras van una tras otra, en el orden en que se pidieron. */
   let queue: Promise<void> = Promise.resolve();
+  /** Hay una escritura en la cola que aún no ha empezado: otra petición no añade nada. */
+  let waiting = false;
+  /** Ya se avisó de que no se puede autoguardar: una vez por sesión basta. */
+  let warned = false;
 
   const enqueue = (job: () => Promise<void>) => {
     queue = queue.then(job).catch(() => {});
@@ -82,19 +86,32 @@ export function createAutosave({
     clearTimeout(timer);
     timer = undefined;
     pending = false;
-    if (!writable || discarded) return Promise.resolve();
-    const { song, dirty } = studio.getState();
-    // Se serializa ahora: lo que se escriba es lo que había al pedirlo.
-    const value: Stored = { text: serializeSong(song), dirty };
-    return enqueue(() => kv.set(AUTOSAVE_KEY, value));
+    if (!writable || discarded || waiting) return queue;
+    waiting = true;
+    // Como mucho una escritura en curso y otra esperando, que al empezar toma lo último: un
+    // almacén lento junta los cambios en vez de acumular copias.
+    return enqueue(async () => {
+      waiting = false;
+      if (!writable || discarded) return;
+      const { song, dirty } = studio.getState();
+      try {
+        await kv.set(AUTOSAVE_KEY, { text: serializeSong(song), dirty } satisfies Stored);
+      } catch (error) {
+        if (!warned) {
+          warned = true;
+          notify(es.file.autosaveFailed);
+        }
+        throw error;
+      }
+    });
   };
 
+  /** El primer cambio pone el plazo; los siguientes no lo alargan, así un arrastre largo también se guarda. */
   const schedule = () => {
     if (!writable) return;
     discarded = false;
     pending = true;
-    clearTimeout(timer);
-    timer = setTimeout(() => void write(), delay);
+    timer ??= setTimeout(() => void write(), delay);
   };
 
   const unavailable = (): RestoreResult => {
@@ -171,6 +188,7 @@ export function createAutosave({
       unsubscribe?.();
       unsubscribe = undefined;
       clearTimeout(timer);
+      timer = undefined;
     },
   };
 }

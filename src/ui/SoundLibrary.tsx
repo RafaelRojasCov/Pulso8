@@ -1,16 +1,35 @@
-import { Check } from 'lucide-react';
-import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useState } from 'react';
+import { Check, Package, PackagePlus } from 'lucide-react';
+import {
+  type KeyboardEvent,
+  type PointerEvent,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from 'react';
 import { playback } from '../audio/playback';
 import { es } from '../i18n/es';
 import { PRESET_MIME, applyPreset, presetFits } from '../song/applyPreset';
-import { CATEGORIES, DRUM_GROUPS, PRESETS, type Preset, sameSound } from '../song/presets';
+import {
+  CATEGORIES,
+  DRUM_GROUPS,
+  libraryPresets,
+  type Preset,
+  sameSound,
+  subscribeLibrary,
+} from '../song/presets';
 import { useStudio } from '../song/store';
 import type { Track } from '../song/types';
 import { isDrumKind } from '../song/types';
+import { IconButton } from './components/Button';
 import { KindGlyph } from './components/KindGlyph';
 import { Switch } from './components/Switch';
 import { Tooltip } from './components/Tooltip';
+import { fileUi } from './fileUi';
 import { KIND_COLOR } from './kinds';
+import { installPackFiles, pickAndInstallPack, usePackDrag } from './packActions';
+import { PacksDialog } from './PacksDialog';
 import { setDraggedPreset } from './presetDrag';
 
 /** Lo que dura un clic al escuchar; mantener pulsado dura lo que se mantenga. */
@@ -60,7 +79,11 @@ function useAudition() {
       stop();
       owner.current = preset.instrument.id;
       heldSince.current = Date.now();
-      playback.preview(trackId, preset.pitch, { instrument: preset.instrument });
+      playback.preview(
+        trackId,
+        preset.pitch,
+        preset.samples ? { instrument: preset.instrument, samples: preset.samples } : { instrument: preset.instrument },
+      );
     },
     /** Soltado: si no pasaron 400 ms, sigue sonando hasta completarlos. */
     release(id: string) {
@@ -73,15 +96,68 @@ function useAudition() {
   };
 }
 
+/** ¿Trae el arrastre archivos de fuera (no un sonido de la propia biblioteca)? */
+const draggingFiles = (event: DragEvent) => event.dataTransfer?.types.includes('Files') ?? false;
+
+/** Lo que tarda en apagarse el aviso de soltar si dejan de llegar `dragover` (el archivo salió). */
+const DRAG_GONE_MS = 200;
+
+/**
+ * Un archivo arrastrado sobre la ventana (en el navegador; en el escritorio lo avisa Tauri): se
+ * instala al soltarlo en cualquier sitio, y mientras tanto la biblioteca lo dice. Así soltarlo un
+ * poco fuera no hace que el navegador abra el archivo en lugar de la aplicación.
+ */
+function useFileDrop(): boolean {
+  const [over, setOver] = useState(false);
+  useEffect(() => {
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const onDragOver = (event: DragEvent) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      event.dataTransfer!.dropEffect = 'copy';
+      setOver(true);
+      clearTimeout(timer);
+      timer = setTimeout(() => setOver(false), DRAG_GONE_MS);
+    };
+    const onDrop = (event: DragEvent) => {
+      if (!draggingFiles(event)) return;
+      event.preventDefault();
+      clearTimeout(timer);
+      setOver(false);
+      const dropped = [...event.dataTransfer!.files].map((file) => ({ name: file.name, text: () => file.text() }));
+      void report(installPackFiles(dropped));
+    };
+    window.addEventListener('dragover', onDragOver);
+    window.addEventListener('drop', onDrop);
+    return () => {
+      clearTimeout(timer);
+      window.removeEventListener('dragover', onDragOver);
+      window.removeEventListener('drop', onDrop);
+    };
+  }, []);
+  return over;
+}
+
+/** Instala lo que se eligió o se soltó y lo dice abajo, en el aviso. */
+async function report(messages: Promise<string[]>): Promise<void> {
+  const text = (await messages).join(' ');
+  if (text) fileUi.notify(text);
+}
+
 /** Biblioteca de sonidos. */
 export function SoundLibrary() {
+  const presets = useSyncExternalStore(subscribeLibrary, libraryPresets);
   const tracks = useStudio((s) => s.song.tracks);
   const trackId = useStudio((s) => s.selectedTrackId);
   const hitRow = useStudio((s) => s.selectedHit);
   const overrides = useStudio((s) => s.song.patterns.find((p) => p.id === s.selectedPatternId)?.overrides);
   const [onlyPattern, setOnlyPattern] = useState(false);
   const [message, setMessage] = useState('');
-  const [tabStop, setTabStop] = useState(PRESETS[0]!.instrument.id);
+  const [tabStop, setTabStop] = useState(presets[0]!.instrument.id);
+  const [packsOpen, setPacksOpen] = useState(false);
+  /** Hay un archivo encima de la ventana: en el navegador lo ve la página; en el escritorio, Tauri. */
+  const fileOver = useFileDrop();
+  const windowDrag = usePackDrag((s) => s.dragging);
   const audition = useAudition();
   const listRef = useRef<HTMLDivElement>(null);
 
@@ -95,10 +171,12 @@ export function SoundLibrary() {
     () =>
       CATEGORIES.map((category) => ({
         category,
-        sections: sections(PRESETS.filter((p) => p.category === category)),
+        sections: sections(presets.filter((p) => p.category === category)),
       })),
-    [],
+    [presets],
   );
+  // Si se desinstaló el sonido que tenía la parada del tabulador, la toma el primero.
+  const stop = presets.some((p) => p.instrument.id === tabStop) ? tabStop : presets[0]!.instrument.id;
 
   const listen = (preset: Preset) => {
     // Suena en la pista elegida si el tipo cuadra; si no, en la primera de su tipo.
@@ -141,9 +219,12 @@ export function SoundLibrary() {
     <aside
       aria-label={es.sounds.title}
       data-own-space
-      className="flex min-h-0 flex-col border-r border-line bg-panel"
+      className="relative flex min-h-0 flex-col border-r border-line bg-panel"
     >
-      <h2 className="flex h-bar shrink-0 items-center px-4 text-title font-medium">{es.sounds.title}</h2>
+      <div className="flex h-bar shrink-0 items-center gap-2 pr-2 pl-4">
+        <h2 className="flex-1 text-title font-medium">{es.sounds.title}</h2>
+        <IconButton icon={Package} label={es.packs.manage} hint={es.packs.manageHint} onClick={() => setPacksOpen(true)} />
+      </div>
       <p className="shrink-0 truncate px-4 pb-2 text-label text-ink-soft">{targetName}</p>
       <div ref={listRef} role="group" aria-label={es.sounds.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
         {groups.map(({ category, sections }) => (
@@ -169,7 +250,7 @@ export function SoundLibrary() {
                       fits={presetFits(preset, track)}
                       forTracks={tracksFor(tracks, preset).map((t) => t.name)}
                       inUse={current != null && sameSound(current, preset.instrument)}
-                      tabStop={tabStop === preset.instrument.id}
+                      tabStop={stop === preset.instrument.id}
                       onFocus={() => setTabStop(preset.instrument.id)}
                       onKeyDown={(event) => move(event, preset)}
                       onKeyUp={(event) => {
@@ -196,7 +277,29 @@ export function SoundLibrary() {
             ))}
           </section>
         ))}
+        <div className="mt-4 mb-2 flex flex-col items-center gap-1 rounded-control border border-dashed border-edge px-3 py-3">
+          <button
+            type="button"
+            onClick={() => void pickAndInstallPack().then((message) => message && fileUi.notify(message))}
+            className="inline-flex h-8 items-center gap-2 rounded-control px-3 font-medium text-ink transition-colors hover:bg-raised-hover"
+          >
+            <PackagePlus size={16} aria-hidden />
+            {es.packs.install}
+          </button>
+          <p className="text-center text-label text-ink-soft">
+            {es.packs.dropHint}
+          </p>
+        </div>
       </div>
+      {(fileOver || windowDrag) && (
+        <div
+          aria-hidden
+          className="pointer-events-none absolute inset-1 z-10 flex items-center justify-center rounded-well border-2 border-dashed border-accent bg-panel/90 px-6 text-center font-medium"
+        >
+          {es.packs.dropHere}
+        </div>
+      )}
+      <PacksDialog open={packsOpen} onClose={() => setPacksOpen(false)} />
       <div className="shrink-0 border-t border-line p-2">
         {!drum && <Switch label={es.sounds.onlyPattern} hint={es.sounds.onlyPatternHint} checked={onlyPattern} onChange={setOnlyPattern} />}
         <p aria-live="polite" data-testid="sounds-message" className="min-h-8 px-3 pt-1 text-label text-ink-soft">
@@ -240,7 +343,11 @@ function PresetItem({
   onUse,
 }: PresetItemProps) {
   const { instrument } = preset;
-  const hint = fits ? undefined : es.sounds.forTracks(forTracks, list.format(forTracks));
+  const notes = [
+    fits ? null : es.sounds.forTracks(forTracks, list.format(forTracks)),
+    preset.pack ? es.sounds.fromPack(preset.pack.name) : null,
+  ].filter((note) => note !== null);
+  const hint = notes.length > 0 ? notes.join(' ') : undefined;
   const press = (event: PointerEvent) => {
     if (event.button === 0) onPress();
   };
@@ -279,6 +386,14 @@ function PresetItem({
         <KindGlyph kind={instrument.kind} color={KIND_COLOR[instrument.kind]} />
       </span>
       <span className="min-w-0 flex-1 truncate">{instrument.name}</span>
+      {preset.pack && (
+        <Package
+          size={14}
+          aria-hidden
+          data-pack={preset.pack.id}
+          className="shrink-0 text-ink-soft group-focus-within:invisible group-hover:invisible"
+        />
+      )}
       {inUse && <Check size={16} aria-hidden className="shrink-0 group-focus-within:invisible group-hover:invisible" />}
     </button>
   );

@@ -209,6 +209,8 @@ describe('un paquete inválido no se lee y dice por qué', () => {
     expect(error((p) => (volume(p).loop = 3))).toBe(at(E.range('instrument.volume.loop', 3, -1, 2)));
     expect(error((p) => (volume(p).release = -2))).toBe(at(E.range('instrument.volume.release', -2, -1, 2)));
     expect(error((p) => (volume(p).paso = 1))).toBe(at(E.unknown('instrument.volume.paso')));
+    expect(error((p) => ((volume(p).loop = 2), (volume(p).release = 1)))).toBe(at(E.loopAfterRelease('instrument.volume')));
+    expect(error((p) => ((volume(p).loop = 1), (volume(p).release = 1)))).toBe(at(E.loopAfterRelease('instrument.volume')));
     expect(error((p) => (inst(p, 0).arpeggio = { values: [97] }))).toBe(
       at(E.range('instrument.arpeggio.values[0]', 97, -96, 96)),
     );
@@ -267,5 +269,38 @@ describe('un paquete inválido no se lee y dice por qué', () => {
     expect(base64ToBytes('AAEC')).toEqual(new Uint8Array([0, 1, 2]));
     expect(base64ToBytes('AAE=')).toEqual(new Uint8Array([0, 1]));
     for (const bad of ['AAE', 'A A=', 'AAE=\n', '====', 'AA=A']) expect(base64ToBytes(bad)).toBeNull();
+  });
+});
+
+describe('el esquema JSON para quien hace paquetes', () => {
+  const schema = JSON.parse(readFileSync(new URL('../../docs/paquetes-de-sonidos.schema.json', import.meta.url), 'utf8'));
+  const sound = schema.properties.sounds.items;
+
+  test('dice los mismos límites que la validación', () => {
+    expect(schema.properties.sounds.maxItems).toBe(PACK_LIMITS.sounds);
+    expect(schema.properties.samples.maxProperties).toBe(PACK_LIMITS.samples);
+    expect(schema.properties.name.maxLength).toBe(PACK_LIMITS.packName);
+    expect(schema.properties.author.maxLength).toBe(PACK_LIMITS.author);
+    expect(schema.properties.description.maxLength).toBe(PACK_LIMITS.description);
+    expect(schema.properties.id.maxLength).toBe(PACK_LIMITS.id);
+    expect(sound.properties.group.maxLength).toBe(PACK_LIMITS.group);
+    expect(sound.properties.instrument.properties.name.maxLength).toBe(PACK_LIMITS.soundName);
+    expect(sound.properties.instrument.properties.volume.properties.values.maxItems).toBe(PACK_LIMITS.steps);
+    expect(sound.properties.category.enum).toEqual(['melodias', 'bajos', 'arpegios', 'bateria', 'efectos']);
+    expect(schema.properties.samples.additionalProperties.maxLength).toBe(Math.ceil(PACK_LIMITS.sampleBytes / 3) * 4);
+  });
+
+  test('el ejemplo del documento es un paquete válido', () => {
+    const doc = readFileSync(new URL('../../docs/paquetes-de-sonidos.md', import.meta.url), 'utf8');
+    const block = /```json\n([\s\S]*?)```/.exec(doc)![1]!;
+    const result = parsePack(block);
+    expect(result.ok ? result.pack.sounds.map((s) => s.instrument.name) : result.error).toEqual(['Silbido', 'Toc']);
+  });
+
+  test('el paquete de ejemplo lo usa', () => {
+    const example = JSON.parse(readFileSync(new URL('../../examples/sonidos-extra.pulso8pack', import.meta.url), 'utf8'));
+    expect(new URL(example.$schema, new URL('../../examples/', import.meta.url)).href).toBe(
+      new URL('../../docs/paquetes-de-sonidos.schema.json', import.meta.url).href,
+    );
   });
 });

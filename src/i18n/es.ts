@@ -203,7 +203,7 @@ export const es = {
   packs: {
     /** Lo que lleva el botón de la biblioteca y del diálogo. */
     install: 'Instalar paquete…',
-    installHint: 'Añade a la biblioteca los sonidos de un archivo .pulso8pack.',
+    dropHint: 'o arrastra aquí un archivo .pulso8pack',
     manage: 'Paquetes de sonidos',
     manageHint: 'Mira los paquetes instalados o desinstálalos.',
     pickerDescription: 'Paquete de sonidos de Pulso8',
@@ -258,6 +258,8 @@ export const es = {
       notInt: (field: string) => `«${field}» debe ser un número entero`,
       range: (field: string, value: number, min: number, max: number) =>
         min === max ? `«${field}» vale ${value} y solo puede valer ${min}` : `«${field}» vale ${value} y debe estar entre ${min} y ${max}`,
+      loopAfterRelease: (field: string) =>
+        `en «${field}», «loop» tiene que ir antes de «release»: solo lo anterior a la salida se repite`,
       slug: (field: string) => `«${field}» solo admite minúsculas sin tildes, números y guiones, como «mi-paquete»`,
       version: (field: string) => `«${field}» debe ser una versión como «1.0» o «1.2.3»`,
       category: (value: string) =>

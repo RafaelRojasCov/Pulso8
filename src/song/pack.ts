@@ -135,11 +135,11 @@ function macro(check: Checker, value: unknown, field: string, range: [number, nu
     .list(raw.values, `${field}.values`, 1, PACK_LIMITS.steps)
     .map((v, i) => check.int(v, `${field}.values[${i}]`, range));
   const bounds: [number, number] = [-1, values.length - 1];
-  return {
-    values,
-    loop: raw.loop === undefined ? -1 : check.int(raw.loop, `${field}.loop`, bounds),
-    release: raw.release === undefined ? -1 : check.int(raw.release, `${field}.release`, bounds),
-  };
+  const loop = raw.loop === undefined ? -1 : check.int(raw.loop, `${field}.loop`, bounds);
+  const release = raw.release === undefined ? -1 : check.int(raw.release, `${field}.release`, bounds);
+  // Con salida, solo lo anterior a ella se sostiene (y se repite): un loop después no haría nada.
+  if (loop >= 0 && release >= 0 && loop >= release) check.fail(E.loopAfterRelease(field));
+  return { values, loop, release };
 }
 
 /** El nombre que se ve de un sonido, para decir cuál falla; null si aún no es válido. */

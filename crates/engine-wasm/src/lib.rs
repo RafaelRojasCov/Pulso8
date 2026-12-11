@@ -190,14 +190,15 @@ mod tests {
     fn one_note_song() -> Vec<i32> {
         let mut words = vec![0; HEADER];
         words[0] = MAGIC;
-        words[1] = 1;
+        words[1] = 2;
         words[2] = 12_000;
         words[4] = 384;
         words[5] = 1;
         words[6] = 1;
         words[7] = 1;
         words[9] = 2;
-        words.extend([0, 15, 0, 0]);
+        // Pulso al 100 %.
+        words.extend([0, 100, 0, 0]);
         // Cuatro secuencias de 32 pasos: volumen 15, el resto en 0.
         for sequence in 0..4 {
             let mut macro_words = vec![0; 35];

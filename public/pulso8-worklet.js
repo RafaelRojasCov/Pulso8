@@ -2,14 +2,19 @@
 // (enviar el módulo ya compilado no es fiable en todos los navegadores).
 //
 // Mensajes de entrada: init { bytes }, load { words }, play { tick }, stop,
-//   preview { track, instrument, pitch, velocity }, previewOff.
+//   preview { track, instrument, pitch, velocity }, previewOff,
+//   scopes { scopes } (la ventana principal devuelve las ondas de un fotograma ya dibujado).
 // Mensajes de salida: ready, error { kind: 'engine' | 'song', message },
-//   frame { tick, playing, scopes } con 5 ondas de 256 muestras seguidas (Float32Array de 1280).
+//   frame { tick, playing, scopes } con 5 ondas de 256 muestras seguidas (Float32Array de 1280,
+//   transferido). Las ondas salen de una reserva fija: el hilo de audio no crea ninguna mientras
+//   suena. Si la ventana principal se retrasa y la reserva se agota, se salta el fotograma.
 
 const TRACKS = 5;
 const SCOPE_LEN = 256;
 const FRAMES_PER_SECOND = 60;
 const MAX_FRAMES = 1024;
+/** Ondas en circulación entre el worklet y la ventana principal. */
+const SCOPE_POOL = 8;
 /** Frecuencias que el motor admite (ver `Engine::new`): fuera de ellas sonaría a otra velocidad. */
 const MIN_RATE = 32000;
 const MAX_RATE = 192000;
@@ -26,6 +31,8 @@ class Pulso8Processor extends AudioWorkletProcessor {
     this.rightIndex = 0;
     this.sinceFrame = 0;
     this.frameEvery = sampleRate / FRAMES_PER_SECOND;
+    this.pool = [];
+    for (let i = 0; i < SCOPE_POOL; i++) this.pool.push(new Float32Array(TRACKS * SCOPE_LEN));
     this.port.onmessage = (event) => this.onMessage(event.data);
   }
 
@@ -51,6 +58,9 @@ class Pulso8Processor extends AudioWorkletProcessor {
           break;
         case 'previewOff':
           if (this.x) this.x.p8_preview_off();
+          break;
+        case 'scopes':
+          this.returnScopes(message.scopes);
           break;
       }
     } catch (error) {
@@ -143,9 +153,18 @@ class Pulso8Processor extends AudioWorkletProcessor {
     return true;
   }
 
+  /** Una onda devuelta vuelve a la reserva, si es de las nuestras y cabe. */
+  returnScopes(scopes) {
+    if (scopes instanceof Float32Array && scopes.length === TRACKS * SCOPE_LEN && this.pool.length < SCOPE_POOL) {
+      this.pool.push(scopes);
+    }
+  }
+
   postFrame() {
     const x = this.x;
-    const scopes = new Float32Array(TRACKS * SCOPE_LEN);
+    const scopes = this.pool.pop();
+    // Sin ondas libres la ventana principal va por detrás: este fotograma no le hace falta.
+    if (!scopes) return;
     const f32 = this.f32;
     for (let track = 0; track < TRACKS; track++) {
       const from = x.p8_scope_ptr(track) >> 2;

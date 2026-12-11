@@ -7,7 +7,10 @@ const SCOPE_LEN = 256;
 export interface PlayerFrame {
   tick: number;
   playing: boolean;
-  /** Una onda de 256 muestras (0 a 1) por pista del chip. */
+  /**
+   * Una onda de 256 muestras (0 a 1) por pista del chip. Solo vale durante la llamada: después
+   * vuelve al worklet para el siguiente fotograma.
+   */
   scopes: Float32Array[];
 }
 
@@ -270,7 +273,16 @@ export class Player {
         packed.subarray(i * SCOPE_LEN, (i + 1) * SCOPE_LEN),
       );
       const frame = { tick: message.tick ?? 0, playing: message.playing === true, scopes };
-      for (const listener of [...this.frameListeners]) listener(frame);
+      try {
+        for (const listener of [...this.frameListeners]) listener(frame);
+      } finally {
+        // Ya dibujadas: el worklet las reutiliza en vez de crear otras en el hilo de audio.
+        try {
+          this.node?.port.postMessage({ type: 'scopes', scopes: packed }, [packed.buffer]);
+        } catch {
+          // Sin worklet no hay a quién devolverlas.
+        }
+      }
     } else if (message.type === 'error') {
       this.report(message.kind === 'song' ? es.audio.songFailed : es.audio.engineFailed);
     }

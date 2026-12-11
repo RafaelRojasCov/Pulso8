@@ -185,6 +185,34 @@ describe('Player', () => {
     player.close();
   });
 
+  test('tras repartir un fotograma devuelve sus ondas al worklet para que las reutilice', async () => {
+    const fakes = setup();
+    const player = new Player(fakes.deps);
+    const seen: number[] = [];
+    player.onFrame((frame) => seen.push(frame.scopes[1]![0]!));
+    // Un oyente roto no impide devolverlas.
+    player.onFrame(() => {
+      throw new Error('roto');
+    });
+    fakes.finishLoading();
+    await player.start();
+    const node = fakes.nodes[0]!;
+    const transfers: unknown[] = [];
+    const post = node.port.postMessage;
+    node.port.postMessage = (message: unknown, transfer?: unknown) => {
+      transfers.push(transfer);
+      post(message);
+    };
+    const packed = new Float32Array(5 * 256).fill(0.5);
+    expect(() => node.port.onmessage?.({ data: { type: 'frame', tick: 1, playing: true, scopes: packed } })).toThrow();
+    expect(seen).toEqual([0.5]);
+    const back = node.messages.at(-1) as { type: string; scopes?: Float32Array };
+    expect(back.type).toBe('scopes');
+    expect(back.scopes).toBe(packed);
+    expect(transfers.at(-1)).toEqual([packed.buffer]);
+    player.close();
+  });
+
   test('si el contexto deja de sonar intenta reanudar y, si no puede, avisa', async () => {
     const fakes = setup();
     const player = new Player(fakes.deps);

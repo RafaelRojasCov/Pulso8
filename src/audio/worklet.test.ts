@@ -16,6 +16,15 @@ interface Processor {
   process(inputs: unknown[], outputs: Float32Array[][]): boolean;
 }
 
+/** Cuántos Float32Array se han creado dentro del worklet. */
+const created = { float32: 0 };
+const CountingFloat32Array = new Proxy(Float32Array, {
+  construct(target, args) {
+    created.float32 += 1;
+    return Reflect.construct(target, args);
+  },
+});
+
 /** Ejecuta el worklet con un AudioWorkletGlobalScope falso. */
 function loadProcessor(sampleRate: number): Processor {
   let Registered: (new () => Processor) | undefined;
@@ -33,7 +42,7 @@ function loadProcessor(sampleRate: number): Processor {
     sampleRate,
     WebAssembly,
     Int32Array,
-    Float32Array,
+    Float32Array: CountingFloat32Array,
     String,
     registerProcessor: (_name: string, ctor: new () => Processor) => (Registered = ctor),
   });
@@ -111,5 +120,61 @@ describe('pulso8-worklet.js', () => {
       expect(p.port.posted.map((m) => m.type)).toEqual(['error']);
       expect(p.port.posted[0]).toMatchObject({ kind: 'engine' });
     }
+  });
+
+  describe('ondas de los fotogramas', () => {
+    async function playing() {
+      const p = loadProcessor(48000);
+      p.port.onmessage({ data: { type: 'init', bytes: wasm } });
+      await tick();
+      const song = createSong();
+      song.patterns[0]!.notes.push(createNote({ trackId: song.tracks[0]!.id, start: 0, length: 96, pitch: 72 }));
+      p.port.onmessage({ data: { type: 'load', words: compilePattern(song, song.patterns[0]!.id).words } });
+      p.port.onmessage({ data: { type: 'play', tick: 0 } });
+      const out = [new Float32Array(800), new Float32Array(800)];
+      const frames = () => p.port.posted.filter((m) => m.type === 'frame');
+      return { p, frames, run: () => p.process([], [out]) };
+    }
+
+    test('si se devuelven, el hilo de audio no crea ninguna onda nueva', async () => {
+      const { p, frames, run } = await playing();
+      // Calentamiento: el primer fotograma ya existe.
+      run();
+      expect(frames()).toHaveLength(1);
+      const before = created.float32;
+      for (let i = 0; i < 300; i++) {
+        run();
+        // La ventana principal devuelve cada onda tras dibujarla.
+        const last = frames().at(-1)!;
+        p.port.onmessage({ data: { type: 'scopes', scopes: last.scopes } });
+      }
+      expect(frames().length).toBeGreaterThanOrEqual(300);
+      expect(created.float32 - before).toBe(0);
+    });
+
+    test('sin devolverlas, agota la reserva y deja de enviar fotogramas sin dejar de sonar', async () => {
+      const { p, frames, run } = await playing();
+      for (let i = 0; i < 40; i++) expect(run()).toBe(true);
+      const sent = frames().length;
+      expect(sent).toBeGreaterThan(0);
+      expect(sent).toBeLessThan(40);
+      // Al devolver una, la siguiente la reutiliza.
+      const back = frames()[0]!.scopes as Float32Array;
+      p.port.onmessage({ data: { type: 'scopes', scopes: back } });
+      run();
+      expect(frames()).toHaveLength(sent + 1);
+      expect(frames().at(-1)!.scopes).toBe(back);
+      expect(p.port.posted.some((m) => m.type === 'error')).toBe(false);
+    });
+
+    test('lo que no es una onda del tamaño justo no entra en la reserva', async () => {
+      const { p, frames, run } = await playing();
+      for (let i = 0; i < 40; i++) run();
+      const sent = frames().length;
+      p.port.onmessage({ data: { type: 'scopes', scopes: new Float32Array(3) } });
+      p.port.onmessage({ data: { type: 'scopes', scopes: 'x' } });
+      run();
+      expect(frames()).toHaveLength(sent);
+    });
   });
 });

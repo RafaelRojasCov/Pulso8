@@ -1,6 +1,6 @@
 import { readFileSync } from 'node:fs';
 import vm from 'node:vm';
-import { describe, expect, test } from 'vitest';
+import { describe, expect, test, vi } from 'vitest';
 import { compilePattern } from '../song/compile';
 import { createNote, createSong } from '../song/factory';
 
@@ -92,7 +92,7 @@ describe('pulso8-worklet.js', () => {
   test('pausa: el fotograma lo dice y la posición no avanza; reanudar sigue; parar vuelve al principio', async () => {
     const p = loadProcessor(48000);
     p.port.onmessage({ data: { type: 'init', bytes: wasm } });
-    await tick();
+    await vi.waitFor(() => expect(p.port.posted.map((m) => m.type)).toContain('ready'));
     const song = createSong();
     song.patterns[0]!.notes.push(
       createNote({ trackId: song.tracks[0]!.id, start: 0, length: 384, pitch: 72 }),

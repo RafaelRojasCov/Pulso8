@@ -59,6 +59,7 @@ export function App() {
   useAudioOnFirstGesture();
   useShortcuts({
     toggle: playback.toggle,
+    stop: playback.stop,
     undo: () => useStudio.getState().undo(),
     redo: () => useStudio.getState().redo(),
     save: () => void session.save(),

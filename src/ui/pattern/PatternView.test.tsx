@@ -263,8 +263,8 @@ test('una pista que no admite el sonido lo dice y no deja soltar', () => {
 describe('la vista sigue al cabezal', () => {
   /** 264 px de nombres y 240 para diez pasos; un tick es un px. */
   const view = () => document.getElementById('patron')!;
-  const send = (tick: number, playing = true) =>
-    act(() => sound.listeners.forEach((l) => l({ tick, playing, paused: false, scopes: [] } satisfies PlayerFrame)));
+  const send = (tick: number, playing = true, paused = false) =>
+    act(() => sound.listeners.forEach((l) => l({ tick, playing, paused, scopes: [] } satisfies PlayerFrame)));
   const start = () => sound.starts.forEach((l) => l({ playing: true }, { playing: false }));
   const scrollTo = (left: number) => {
     view().scrollLeft = left;
@@ -291,6 +291,19 @@ describe('la vista sigue al cabezal', () => {
   test('parado no se mueve', () => {
     send(900, false);
     expect(view().scrollLeft).toBe(0);
+  });
+
+  test('en pausa no se mueve, y al reanudar vuelve a seguir aunque se haya movido a mano', () => {
+    send(100);
+    send(300, false, true);
+    expect(view().scrollLeft).toBe(0);
+    scrollTo(500);
+    send(300, false, true);
+    expect(view().scrollLeft).toBe(500);
+    // Reanudar es «empezar a sonar» para la vista.
+    start();
+    send(300);
+    expect(view().scrollLeft).toBe(276);
   });
 
   test('desplazarla a mano la deja quieta hasta volver a reproducir', () => {

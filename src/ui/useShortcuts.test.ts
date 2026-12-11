@@ -26,6 +26,7 @@ beforeEach(() => {
   track = pulse;
   actions = {
     toggle: vi.fn(),
+    stop: vi.fn(),
     undo: vi.fn(),
     redo: vi.fn(),
     save: vi.fn(),
@@ -57,6 +58,31 @@ test('espacio reproduce y detiene', () => {
   expect(actions.toggle).toHaveBeenCalledTimes(1);
   down('Space');
   expect(actions.toggle).toHaveBeenCalledTimes(2);
+});
+
+test('Mayús + espacio detiene y vuelve al principio, sin reproducir ni pausar', () => {
+  expect(down('Space', { shiftKey: true }).defaultPrevented).toBe(true);
+  expect(actions.stop).toHaveBeenCalledTimes(1);
+  expect(actions.toggle).not.toHaveBeenCalled();
+  down('Space', { shiftKey: true, repeat: true });
+  expect(actions.stop).toHaveBeenCalledTimes(1);
+  // Al soltar, el botón con el foco no se pulsa.
+  expect(up('Space', { shiftKey: true }).defaultPrevented).toBe(true);
+  // Con Ctrl, Cmd o Alt no es ninguno de los dos.
+  for (const mod of [{ ctrlKey: true }, { metaKey: true }, { altKey: true }]) {
+    down('Space', { shiftKey: true, ...mod });
+  }
+  expect(actions.stop).toHaveBeenCalledTimes(1);
+  expect(actions.toggle).not.toHaveBeenCalled();
+});
+
+test('Mayús + espacio respeta los campos de texto, las zonas con su espacio y los diálogos', () => {
+  down('Space', { shiftKey: true }, mount('<input type="text" data-target />'));
+  down('Space', { shiftKey: true }, mount('<div data-own-space><button data-target></button></div>'));
+  down('Space', { shiftKey: true }, mount('<div role="menu"><button data-target></button></div>'));
+  mount('<dialog open><button data-target>a</button></dialog>');
+  down('Space', { shiftKey: true });
+  expect(actions.stop).not.toHaveBeenCalled();
 });
 
 test('Cmd/Ctrl+Z deshace; con Mayús rehace; Cmd/Ctrl+S guarda', () => {

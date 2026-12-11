@@ -52,6 +52,11 @@ test('la ventana tiene sus regiones con nombre', () => {
   expect(screen.getByRole('region', { name: 'Panel inferior' })).toBeTruthy();
 });
 
+test('Exportar es el último botón de la barra superior', () => {
+  const buttons = within(screen.getByRole('banner')).getAllByRole('button');
+  expect(buttons.at(-1)?.textContent).toBe('Exportar');
+});
+
 test('todos los botones tienen nombre', () => {
   for (const element of screen.getAllByRole('button')) {
     expect(element.getAttribute('aria-label') || element.textContent).toBeTruthy();

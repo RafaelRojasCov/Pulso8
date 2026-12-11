@@ -90,6 +90,10 @@ describe('archivos', () => {
     mocks.save.mockResolvedValue('/x/a.wav');
     const bytes = new Uint8Array([1, 2]);
     expect(await createTauriHost().files.saveBinary(bytes, 'a.wav')).toBe(true);
+    expect(mocks.save).toHaveBeenLastCalledWith({
+      defaultPath: 'a.wav',
+      filters: [{ name: 'Audio WAV', extensions: ['wav'] }],
+    });
     expect(mocks.writeFile).toHaveBeenCalledWith('/x/a.wav', bytes);
     mocks.save.mockResolvedValue(null);
     expect(await createTauriHost().files.saveBinary(bytes, 'a.wav')).toBe(false);

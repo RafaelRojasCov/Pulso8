@@ -13,6 +13,7 @@ import { Select } from './components/Select';
 import { TextField } from './components/TextField';
 import { Tooltip } from './components/Tooltip';
 import { session } from './appSession';
+import { ExportDialog } from './ExportDialog';
 import { SHORTCUTS } from './keys';
 
 const MIN_BPM = 60;
@@ -52,6 +53,7 @@ export function TopBar() {
       </div>
       <div className="flex items-center justify-end gap-1">
         <History />
+        <ExportDialog />
       </div>
     </header>
   );

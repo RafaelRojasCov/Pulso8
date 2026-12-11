@@ -10,6 +10,8 @@ export default defineConfig({
     strictPort: true,
     watch: { ignored: ['**/src-tauri/**', '**/target/**'] },
   },
+  // El worker de exportación es un módulo: ES, no IIFE, para que lleve sus imports sin más.
+  worker: { format: 'es' },
   clearScreen: false,
   test: { environment: 'node' },
 });

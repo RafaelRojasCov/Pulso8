@@ -1,5 +1,5 @@
 import type { LucideIcon } from 'lucide-react';
-import type { ReactNode } from 'react';
+import type { ReactNode, Ref } from 'react';
 import { Tooltip } from './Tooltip';
 
 const BASE = 'inline-flex shrink-0 items-center justify-center transition-colors aria-disabled:opacity-40';
@@ -17,12 +17,15 @@ interface ButtonProps {
   icon?: LucideIcon;
   disabled?: boolean;
   onClick: () => void;
+  /** Para devolverle el foco desde fuera. */
+  ref?: Ref<HTMLButtonElement>;
 }
 
 /** Botón con texto. */
-export function Button({ children, variant = 'plain', icon: Icon, disabled, onClick }: ButtonProps) {
+export function Button({ children, variant = 'plain', icon: Icon, disabled, onClick, ref }: ButtonProps) {
   return (
     <button
+      ref={ref}
       type="button"
       aria-disabled={disabled || undefined}
       onClick={disabled ? undefined : onClick}

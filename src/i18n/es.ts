@@ -7,6 +7,41 @@ export const es = {
     engineFailed: 'No se pudo cargar el motor de audio.',
     outputLost: 'Se perdió la salida de audio. Vuelve a pulsar reproducir.',
     songFailed: 'No se pudo reproducir la canción.',
+    /** Por qué el motor rechazó una canción, según el código que devuelve. */
+    songErrors: {
+      '-1': 'firma incorrecta',
+      '-2': 'versión no admitida',
+      '-3': 'datos incompletos',
+      '-4': 'demasiado grande',
+      '-5': 'valor fuera de rango',
+      '-6': 'motor no iniciado',
+    },
+    songErrorUnknown: (code: number) => `código ${code}`,
+  },
+  /** Exportar el loop en WAV. */
+  export: {
+    button: 'Exportar',
+    fileDescription: 'Audio WAV',
+    title: 'Exportar el loop en WAV',
+    summary: (pattern: string, bars: number, seconds: string) =>
+      `«${pattern}» · ${bars === 1 ? '1 compás' : `${bars} compases`} · ${seconds} s`,
+    intro:
+      'El archivo suena como lo oyes ahora y se repite sin cortes. Lleva marcado el punto de loop para que tu motor de juego lo use tal cual.',
+    rate: 'Frecuencia de muestreo',
+    rates: { 44100: '44,1 kHz', 48000: '48 kHz' },
+    progress: 'Progreso de la exportación',
+    working: 'Preparando el audio…',
+    ready: 'Listo',
+    readyHint: 'Elige dónde guardar el archivo.',
+    nothingTitle: 'No hay nada que exportar',
+    nothing:
+      'Este patrón no tiene ninguna nota que suene. Añade notas, o quita el silencio o el solo de las pistas, y vuelve a exportar.',
+    cancel: 'Cancelar',
+    run: 'Exportar',
+    save: 'Guardar',
+    failed: (reason: string) => `No se pudo exportar: ${reason}.`,
+    workerFailed: 'no se pudo iniciar el trabajo en segundo plano',
+    saved: (name: string) => `Se guardó «${name}».`,
   },
   notice: {
     retry: 'Reintentar',

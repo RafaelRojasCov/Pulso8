@@ -246,6 +246,36 @@ describe('foco', () => {
   });
 });
 
+describe('con un diálogo modal abierto', () => {
+  const open = () => mount('<dialog open><button data-target>a</button></dialog><div id="detras"></div>');
+
+  test('ningún atajo actúa detrás, ni con el foco fuera del diálogo', () => {
+    open();
+    for (const init of [{}, { metaKey: true }, { metaKey: true, shiftKey: true }]) {
+      for (const code of ['Space', 'KeyC', 'KeyS', 'KeyO', 'KeyZ']) {
+        down(code, init, document.querySelector('#detras')!);
+        down(code, init);
+      }
+    }
+    for (const name of ['toggle', 'preview', 'undo', 'redo', 'save', 'saveAs', 'open'] as const) {
+      expect(actions[name]).not.toHaveBeenCalled();
+    }
+  });
+
+  test('Cmd+S y Cmd+O no abren el guardado ni la apertura del navegador', () => {
+    open();
+    expect(down('KeyS', { metaKey: true }).defaultPrevented).toBe(true);
+    expect(down('KeyO', { ctrlKey: true }).defaultPrevented).toBe(true);
+  });
+
+  test('cerrado el diálogo, los atajos vuelven', () => {
+    open();
+    document.querySelector('dialog')!.removeAttribute('open');
+    down('KeyS', { metaKey: true });
+    expect(actions.save).toHaveBeenCalledTimes(1);
+  });
+});
+
 test('al desmontar deja de escuchar y suelta la nota', () => {
   down('KeyC');
   detach();

@@ -1,5 +1,5 @@
 import { es } from '../i18n/es';
-import { FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
+import { binaryTypeOf, FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
 
 /** Lo que se usa de File System Access (no está en los tipos de TypeScript). */
 interface Writable {
@@ -104,12 +104,16 @@ export function createWebHost(win: FsWindow = window): Host {
 
     async saveBinary(bytes, name) {
       const data = bytes as Uint8Array<ArrayBuffer>;
+      const type = binaryTypeOf(name);
       if (!win.showSaveFilePicker) {
-        download(win, data, name, 'application/octet-stream');
+        download(win, data, name, type?.mime ?? 'application/octet-stream');
         return true;
       }
+      const types = type
+        ? [{ description: type.description, accept: { [type.mime]: [`.${type.extension}`] } }]
+        : undefined;
       try {
-        await writeTo(await win.showSaveFilePicker({ suggestedName: name }), data);
+        await writeTo(await win.showSaveFilePicker({ suggestedName: name, types }), data);
         return true;
       } catch (error) {
         if (isAbort(error)) return false;

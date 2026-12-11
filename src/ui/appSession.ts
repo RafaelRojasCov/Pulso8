@@ -12,7 +12,7 @@ let hostLoading: Promise<Host> | null = null;
 const host = () => (hostLoading ??= loadHost());
 
 /** Los archivos de la plataforma, que se carga la primera vez que hace falta. */
-const files: FilePort = {
+export const files: FilePort = {
   open: async () => (await host()).files.open(),
   save: async (text, name, handle) => (await host()).files.save(text, name, handle),
   saveBinary: async (bytes, name) => (await host()).files.saveBinary(bytes, name),

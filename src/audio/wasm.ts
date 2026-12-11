@@ -33,15 +33,6 @@ export interface EngineExports {
 /** Fotogramas por llamada a `p8_render`; coincide con el límite del motor. */
 const MAX_FRAMES = 1024;
 
-const SONG_ERRORS: Record<number, string> = {
-  [-1]: 'firma incorrecta',
-  [-2]: 'versión no admitida',
-  [-3]: 'datos incompletos',
-  [-4]: 'demasiado grande',
-  [-5]: 'valor fuera de rango',
-  [-6]: 'motor no iniciado',
-};
-
 /**
  * URL de un archivo de `public/`, respetando `import.meta.env.BASE_URL`. Se resuelve contra
  * la página; dentro de un Web Worker con una base relativa, pasa los bytes a `createEngine`.
@@ -53,7 +44,8 @@ export function assetUrl(name: string): string {
 }
 
 export function songErrorMessage(code: number): string {
-  return `${es.audio.songFailed} (${SONG_ERRORS[code] ?? `código ${code}`})`;
+  const reasons: Record<string, string> = es.audio.songErrors;
+  return `${es.audio.songFailed} (${reasons[code] ?? es.audio.songErrorUnknown(code)})`;
 }
 
 export async function instantiateEngine(wasm: BufferSource): Promise<EngineExports> {

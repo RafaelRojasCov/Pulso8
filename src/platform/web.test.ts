@@ -153,3 +153,50 @@ describe('beforeunload', () => {
     expect(event().defaultPrevented).toBe(false);
   });
 });
+
+describe('saveBinary: WAV', () => {
+  const bytes = new Uint8Array([82, 73, 70, 70]);
+
+  test('el selector ofrece solo archivos WAV, sin extensión de canción', async () => {
+    const handle = fakeHandle('a.wav');
+    const picker = vi.fn(async () => handle);
+    const win = Object.assign(window, { showSaveFilePicker: picker });
+    expect(await createWebHost(win).files.saveBinary(bytes, 'Bosque - Patrón.wav')).toBe(true);
+    const options = (picker.mock.calls as unknown as Array<[Record<string, unknown>]>)[0]![0];
+    expect(options.suggestedName).toBe('Bosque - Patrón.wav');
+    expect(options.types).toEqual([{ description: 'Audio WAV', accept: { 'audio/wav': ['.wav'] } }]);
+    expect(JSON.stringify(options)).not.toContain('pulso8');
+    expect(handle.writes).toEqual([bytes]);
+  });
+
+  test('AbortError es cancelar y devuelve false', async () => {
+    const win = Object.assign(window, {
+      showSaveFilePicker: vi.fn(async () => {
+        throw abort();
+      }),
+    });
+    expect(await createWebHost(win).files.saveBinary(bytes, 'a.wav')).toBe(false);
+  });
+
+  test('otros errores, como SecurityError, se propagan para que se vean', async () => {
+    const win = Object.assign(window, {
+      showSaveFilePicker: vi.fn(async () => {
+        throw new DOMException('hace falta un clic', 'SecurityError');
+      }),
+    });
+    await expect(createWebHost(win).files.saveBinary(bytes, 'a.wav')).rejects.toMatchObject({ name: 'SecurityError' });
+  });
+
+  test('sin selector, descarga un audio/wav con ese nombre', async () => {
+    const blobs: Blob[] = [];
+    vi.spyOn(URL, 'createObjectURL').mockImplementation((blob) => (blobs.push(blob as Blob), 'blob:x'));
+    const link = document.createElement('a');
+    const click = vi.spyOn(link, 'click').mockImplementation(() => {});
+    vi.spyOn(document, 'createElement').mockReturnValue(link);
+    const win = Object.assign(window, { showSaveFilePicker: undefined });
+    expect(await createWebHost(win).files.saveBinary(bytes, 'a.wav')).toBe(true);
+    expect(link.download).toBe('a.wav');
+    expect(click).toHaveBeenCalled();
+    expect(blobs[0]!.type).toBe('audio/wav');
+  });
+});

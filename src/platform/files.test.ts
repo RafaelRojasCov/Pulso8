@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { songFileName } from './files';
+import { exportFileName, safeFileName, songFileName } from './files';
 
 describe('songFileName', () => {
   test('añade la extensión', () => {
@@ -28,5 +28,32 @@ describe('songFileName', () => {
 
   test('limita el largo', () => {
     expect(songFileName('x'.repeat(500)).length).toBeLessThanOrEqual(100 + '.pulso8'.length);
+  });
+});
+
+describe('safeFileName', () => {
+  test('es lo que songFileName hace, con la extensión que se pida', () => {
+    expect(safeFileName('Bosque', 'wav')).toBe('Bosque.wav');
+    expect(safeFileName('a/b:c', 'wav')).toBe('a-b-c.wav');
+    expect(safeFileName('', 'wav')).toBe('Sin título.wav');
+    expect(safeFileName('CON', 'wav')).toBe('CON_.wav');
+    expect(songFileName('Bosque')).toBe(safeFileName('Bosque', 'pulso8'));
+  });
+});
+
+describe('exportFileName', () => {
+  test('es «título - patrón.wav»', () => {
+    expect(exportFileName('Bosque', 'Estribillo')).toBe('Bosque - Estribillo.wav');
+  });
+
+  test('no deja nada que algún sistema no admita, ni trae la extensión de canción', () => {
+    const name = exportFileName('AC/DC: en vivo', 'Intro?*');
+    expect(name).toBe('AC-DC- en vivo - Intro-.wav');
+    expect(name).not.toContain('pulso8');
+  });
+
+  test('con título o patrón vacíos sigue siendo un nombre válido y corto', () => {
+    expect(exportFileName('', '')).toMatch(/\.wav$/);
+    expect(exportFileName('x'.repeat(300), 'y').length).toBeLessThanOrEqual(100 + '.wav'.length);
   });
 });

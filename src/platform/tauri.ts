@@ -4,7 +4,7 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
 import { es } from '../i18n/es';
-import { FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
+import { binaryTypeOf, FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
 
 const SONG_FILTER = { name: es.file.pickerDescription, extensions: [FILE_EXTENSION] };
 
@@ -15,11 +15,6 @@ export function baseName(path: string): string {
 
 async function readSong(path: string): Promise<OpenedFile> {
   return { name: baseName(path), text: await readTextFile(path), handle: path };
-}
-
-function extensionOf(name: string): string | null {
-  const dot = name.lastIndexOf('.');
-  return dot > 0 ? name.slice(dot + 1) : null;
 }
 
 /** En escritorio, el handle de un archivo es su ruta. Los diálogos dan permiso sobre la que se elige. */
@@ -37,10 +32,10 @@ const files: FilePort = {
   },
 
   async saveBinary(bytes, name) {
-    const extension = extensionOf(name);
+    const type = binaryTypeOf(name);
     const path = await save({
       defaultPath: name,
-      filters: extension ? [{ name: extension.toUpperCase(), extensions: [extension] }] : undefined,
+      filters: type ? [{ name: type.description, extensions: [type.extension] }] : undefined,
     });
     if (path === null) return false;
     await writeFile(path, bytes);

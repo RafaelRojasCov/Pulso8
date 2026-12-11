@@ -65,6 +65,12 @@ export function attachShortcuts(target: Window, actions: ShortcutActions): () =>
     if (command || event.altKey) release();
     if (event.defaultPrevented || event.isComposing) return;
 
+    // Un diálogo modal tiene la atención: detrás de él no actúa ningún atajo.
+    if (target.document.querySelector('dialog[open]')) {
+      if (command && !event.altKey && (code === 'KeyS' || code === 'KeyO')) event.preventDefault();
+      return;
+    }
+
     if (command && !event.altKey) {
       if (code === 'KeyS') {
         event.preventDefault();

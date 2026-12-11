@@ -1,6 +1,20 @@
 import { es } from '../i18n/es';
 
 export const FILE_EXTENSION = 'pulso8';
+export const WAV_EXTENSION = 'wav';
+
+/** Cómo se presenta cada tipo de archivo binario en los selectores y las descargas. */
+export const BINARY_TYPES: Record<string, { mime: string; description: string }> = {
+  [WAV_EXTENSION]: { mime: 'audio/wav', description: es.export.fileDescription },
+};
+
+/** Tipo de un archivo binario según la extensión de su nombre; sin ella o desconocido, null. */
+export function binaryTypeOf(name: string): { extension: string; mime: string; description: string } | null {
+  const dot = name.lastIndexOf('.');
+  const extension = dot > 0 ? name.slice(dot + 1).toLowerCase() : '';
+  const known = BINARY_TYPES[extension];
+  return known ? { extension, ...known } : null;
+}
 
 export interface OpenedFile {
   name: string;
@@ -39,9 +53,9 @@ export interface Host {
 const RESERVED = /^(con|prn|aux|nul|com[0-9]|lpt[0-9])$/i;
 const MAX_NAME = 100;
 
-/** El título hecho nombre de archivo válido en Windows, macOS y Linux, con su extensión. */
-export function songFileName(title: string): string {
-  let base = title
+/** Un texto hecho nombre de archivo válido en Windows, macOS y Linux, con la extensión dada. */
+export function safeFileName(text: string, extension: string): string {
+  let base = text
     // eslint-disable-next-line no-control-regex
     .replace(/[<>:"/\\|?*\u0000-\u001f\u007f-\u009f]+/g, '-')
     .trim()
@@ -53,5 +67,15 @@ export function songFileName(title: string): string {
   if (base === '') base = es.file.untitled;
   // Windows reserva estos nombres con cualquier extensión.
   if (RESERVED.test(base)) base += '_';
-  return `${base}.${FILE_EXTENSION}`;
+  return `${base}.${extension}`;
+}
+
+/** El título de la canción hecho nombre de archivo, con su extensión. */
+export function songFileName(title: string): string {
+  return safeFileName(title, FILE_EXTENSION);
+}
+
+/** «título - patrón.wav» */
+export function exportFileName(title: string, pattern: string): string {
+  return safeFileName(`${title} - ${pattern}`, WAV_EXTENSION);
 }

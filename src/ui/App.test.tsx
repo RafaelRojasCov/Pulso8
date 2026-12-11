@@ -16,6 +16,8 @@ const sound = vi.hoisted(() => ({
   retry: vi.fn(),
   dismissError: vi.fn(),
   onFrame: vi.fn(() => () => {}),
+  onSeek: vi.fn(() => () => {}),
+  seek: vi.fn(),
   position: vi.fn(() => ({ status: 'stopped', tick: 0, seconds: 0, durationTicks: 1536, durationSeconds: 6.857, settled: true })),
   positionAt: vi.fn(),
   store: { getState: () => ({ playing: false, loop: true }), subscribe: () => () => {} },

@@ -1,6 +1,7 @@
 import { type RefObject, useEffect, useLayoutEffect, useRef } from 'react';
 import { playback } from '../audio/playback';
 import { type GestureView, gestureView } from './editGesture';
+import { scrub } from './scrub';
 
 /** Lo que se ve a la izquierda del cabezal tras pasar página, en px. */
 const MARGIN = 24;
@@ -57,10 +58,27 @@ export function useFollowPlayhead({ scroller, view, pixelsPerTick, fixed, width,
     const offStart = playback.store.subscribe((now, before) => {
       if (now.playing && !before.playing) following.current = true;
     });
+    // Mover el cabezal a mano (clic, arrastre o teclado) lo lleva a la vista, como al reproducir.
+    // Mientras se arrastra no: la página saltaría bajo el ratón y el cabezal se iría al final.
+    const goTo = (tick: number) => {
+      following.current = true;
+      const next = followScroll(tick * pixelsPerTick, element.scrollLeft, element.clientWidth - fixed);
+      if (next === null) return;
+      element.scrollLeft = next;
+      left.current = element.scrollLeft;
+    };
+    const offSeek = playback.onSeek((tick) => {
+      if (scrub.getState().tick === null) goTo(tick);
+    });
+    const offScrub = scrub.subscribe((now, before) => {
+      if (before.tick !== null && now.tick === null) goTo(playback.position().tick);
+    });
     return () => {
       element.removeEventListener('scroll', onScroll);
       offFrame();
       offStart();
+      offSeek();
+      offScrub();
     };
   }, [scroller, view, pixelsPerTick, fixed, following]);
 }

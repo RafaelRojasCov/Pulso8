@@ -41,7 +41,7 @@ pnpm dev          # compila el motor y abre el servidor de desarrollo en http://
 
 Para usarlo en escritorio, en desarrollo: `pnpm tauri dev`.
 
-La aplicación arranca con «Bosque», una canción de ejemplo. Pulsa Espacio para oírla; otra vez Espacio la pausa y vuelve a seguir desde donde estaba, y Mayús + Espacio la para y vuelve al principio.
+La aplicación arranca con «Bosque», una canción de ejemplo. Pulsa Espacio para oírla; otra vez Espacio la pausa y vuelve a seguir desde donde estaba, y Mayús + Espacio la para y vuelve al principio. El cabezal se mueve a mano: arrastra su asa, o haz clic en la regla de compases (arriba de la cuadrícula y del piano roll). Se ajusta a los pasos, con Alt al tick; parado queda en pausa en ese punto, y sonando salta al soltar. Con el asa enfocada, las flechas mueven un paso, Mayús + flechas un compás, y Inicio y Fin van a los extremos.
 
 ## Cómo se construye
 

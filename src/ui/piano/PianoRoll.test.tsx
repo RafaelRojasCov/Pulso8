@@ -16,6 +16,9 @@ const sound = vi.hoisted(() => ({
     sound.frames.add(listener);
     return () => sound.frames.delete(listener);
   },
+  onSeek: () => () => {},
+  seek: vi.fn(),
+  position: () => ({ status: 'stopped', tick: 0 }),
   store: {
     getState: () => ({ playing: sound.playing }),
     subscribe: (listener: (now: { playing: boolean }, before: { playing: boolean }) => void) => {
@@ -508,6 +511,36 @@ test('cambiar de pista al poner una nota no deja sonando la escucha', () => {
   act(() => void vi.advanceTimersByTime(1000));
   expect(sound.previewOff).toHaveBeenCalled();
   vi.useRealTimers();
+});
+
+describe('el asa del cabezal', () => {
+  const slider = () => screen.getByRole('slider', { name: es.playhead.label });
+
+  test('está en la regla del piano roll, con su nombre, y no tapa los clics sobre las notas', () => {
+    expect(slider().getAttribute('aria-valuemax')).toBe(String(pattern().bars * 384));
+    expect(slider().closest('[data-playhead-ruler]')!.parentElement!.className).toContain('sticky');
+    expect(document.querySelector('[data-playhead]')!.className).toContain('pointer-events-none');
+    press(lanes(), 5, 72);
+    expect(notes()).toHaveLength(1);
+  });
+
+  test('sus flechas mueven el cabezal y no tocan las notas ni llevan el foco a una nota', () => {
+    put([96, 24, 60]);
+    const before = notes();
+    slider().focus();
+    sound.seek.mockClear();
+    fireEvent.keyDown(slider(), { key: 'ArrowRight' });
+    fireEvent.keyDown(slider(), { key: 'ArrowUp' });
+    fireEvent.keyDown(slider(), { key: 'Delete' });
+    expect(sound.seek).toHaveBeenCalledTimes(2);
+    expect(notes()).toEqual(before);
+    expect(document.activeElement).toBe(slider());
+    // Con el foco en el piano roll, en cambio, las flechas siguen yendo de nota en nota.
+    roll().focus();
+    key('ArrowRight');
+    expect(document.activeElement?.hasAttribute('data-note')).toBe(true);
+    expect(sound.seek).toHaveBeenCalledTimes(2);
+  });
 });
 
 describe('la vista sigue al cabezal', () => {

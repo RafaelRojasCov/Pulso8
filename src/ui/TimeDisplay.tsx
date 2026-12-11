@@ -83,6 +83,11 @@ export function TimeDisplay() {
         frame.playing && pos.status === 'playing' && pos.settled ? { tick: frame.tick, at: performance.now() } : null;
       paint();
     });
+    // Un salto del cabezal se ve en el acto; la extrapolación vuelve con el siguiente cuadro.
+    const offSeek = playback.onSeek(() => {
+      anchor.current = null;
+      paint();
+    });
     // Tempo, patrón, compases o error: cambian lo que se ve aunque no lleguen cuadros.
     const offStudio = useStudio.subscribe(paint);
     const offPlayback = playback.store.subscribe(paint);
@@ -91,6 +96,7 @@ export function TimeDisplay() {
     return () => {
       cancelAnimationFrame(raf);
       offFrame();
+      offSeek();
       offStudio();
       offPlayback();
     };

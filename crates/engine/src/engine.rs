@@ -41,8 +41,12 @@ pub struct Engine {
     gain: f32,
     gain_target: f32,
     gain_step: f32,
-    /// Al pausar: en cuanto la salida está callada, se cortan las voces de la canción.
+    /// Al pausar o parar: en cuanto la salida está callada, se cortan las voces de la canción
+    /// (y las de escucha previa, si `cut_previews`).
     cut_when_silent: bool,
+    cut_previews: bool,
+    /// Volumen de cada muestra del bloque que se genera.
+    gains: [f32; MAX_BLOCK],
     /// Posición de la próxima muestra. Las notas anteriores (salvo `TICK_MARGIN`) ya se
     /// han disparado.
     tick: f64,
@@ -79,6 +83,8 @@ impl Engine {
             gain_target: 1.0,
             gain_step: (1.0 / (FADE_SECONDS * rate)) as f32,
             cut_when_silent: false,
+            cut_previews: false,
+            gains: [1.0; MAX_BLOCK],
             tick: 0.0,
             start_tick: 0.0,
             ticks_per_sample: 0.0,
@@ -138,10 +144,15 @@ impl Engine {
         self.playing = self.tick < self.song.loop_end;
     }
 
-    /// Para, calla todo y vuelve al punto de partida. También desde la pausa.
+    /// Para, calla todo y vuelve al punto de partida. También desde la pausa. Si sonaba, se
+    /// calla con el mismo fundido corto que la pausa (un corte en seco hace un golpe).
     pub fn stop(&mut self) {
-        self.cut_voices(|_| true);
-        self.unmute();
+        if self.playing || (self.paused && self.cut_when_silent) {
+            self.fade_out(true);
+        } else {
+            self.cut_voices(|_| true);
+            self.unmute();
+        }
         self.finish();
     }
 
@@ -153,8 +164,7 @@ impl Engine {
         }
         self.playing = false;
         self.paused = true;
-        self.gain_target = 0.0;
-        self.cut_when_silent = true;
+        self.fade_out(false);
     }
 
     /// Sigue desde donde se pausó. Las notas que estaban sonando en ese punto vuelven a
@@ -248,6 +258,14 @@ impl Engine {
             if self.playing {
                 self.advance_transport();
             }
+            let gain = self.next_gain();
+            self.gains[index] = gain;
+            if self.cut_when_silent && gain == 0.0 {
+                let previews = self.cut_previews;
+                self.cut_when_silent = false;
+                self.cut_previews = false;
+                self.cut_voices(|voice| previews || !voice.preview);
+            }
             self.advance_voices();
             let active = self
                 .song
@@ -257,14 +275,10 @@ impl Engine {
             self.write_scopes();
         }
         self.chip.read(out);
-        for sample in out {
+        for (sample, gain) in out.iter_mut().zip(&self.gains) {
             let (clean, tv) = (self.clean.process(*sample), self.tv.process(*sample));
             let filtered = if self.song.tv { tv } else { clean };
-            *sample = (filtered * self.next_gain()).clamp(-1.0, 1.0);
-        }
-        if self.cut_when_silent && self.gain == 0.0 {
-            self.cut_when_silent = false;
-            self.cut_voices(|voice| !voice.preview);
+            *sample = (filtered * gain).clamp(-1.0, 1.0);
         }
     }
 
@@ -278,9 +292,17 @@ impl Engine {
         self.gain
     }
 
+    /// Baja la salida a cero y, al llegar, corta las voces.
+    fn fade_out(&mut self, previews: bool) {
+        self.gain_target = 0.0;
+        self.cut_when_silent = true;
+        self.cut_previews |= previews;
+    }
+
     /// Vuelve a dejar oír la salida, con un fundido de entrada si estaba callada.
     fn unmute(&mut self) {
         self.cut_when_silent = false;
+        self.cut_previews = false;
         self.gain_target = 1.0;
     }
 

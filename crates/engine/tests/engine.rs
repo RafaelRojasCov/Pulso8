@@ -454,7 +454,9 @@ fn muted_track_is_silent() {
 
 /// Salto más grande entre dos muestras seguidas.
 fn max_step(signal: &[f32]) -> f32 {
-    signal.windows(2).fold(0.0, |m, w| m.max((w[1] - w[0]).abs()))
+    signal
+        .windows(2)
+        .fold(0.0, |m, w| m.max((w[1] - w[0]).abs()))
 }
 
 #[test]
@@ -481,9 +483,13 @@ fn pause_keeps_the_position_and_silences_everything() {
 fn pause_position_is_exact_to_the_sample() {
     let mut engine = engine(&Song::with_notes(&[(0, 0, 384, 69)]));
     engine.play(0.0);
-    render(&mut engine, 12_000); // 48 ticks a 250 muestras por tick... = 12 000 / 250
+    render(&mut engine, 12_000); // a 120 ppm, un tick son 250 muestras: 48 ticks
     engine.pause();
-    assert!((engine.position() - 48.0).abs() < 1e-3, "{}", engine.position());
+    assert!(
+        (engine.position() - 48.0).abs() < 1e-3,
+        "{}",
+        engine.position()
+    );
 }
 
 #[test]
@@ -583,6 +589,30 @@ fn pausing_and_resuming_do_not_click() {
 }
 
 #[test]
+fn stop_while_playing_fades_out_instead_of_cutting() {
+    let mut song = Song::with_notes(&[(0, 0, 384, 69), (2, 0, 384, 45)]);
+    song.tv = false;
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    engine.preview(1, 0, 60, 15);
+    render(&mut engine, 12_000);
+    engine.stop();
+    // La posición vuelve al principio en el acto; el sonido se apaga en unos milisegundos.
+    assert!(!engine.is_playing() && !engine.is_paused());
+    assert_eq!(engine.position(), 0.0);
+    let out = render(&mut engine, 12_000);
+    assert!(peak(&out[..16]) > 0.05, "no es un corte en seco");
+    assert!(out[400..].iter().all(|s| *s == 0.0));
+    for track in 0..5 {
+        assert!(!sounds(&engine, track), "pista {track}");
+    }
+    // Y tocar enseguida suena con normalidad.
+    engine.play(0.0);
+    render(&mut engine, 2_000);
+    assert!(swing(&render(&mut engine, 4_800)) > 0.05);
+}
+
+#[test]
 fn stop_from_pause_goes_back_to_the_start() {
     let mut engine = engine(&Song::with_notes(&[(0, 0, 384, 69)]));
     engine.play(0.0);
@@ -636,7 +666,7 @@ fn edits_while_paused_are_heard_on_resume() {
     engine.play(0.0);
     render(&mut engine, 12_000);
     engine.pause();
-    // Se añade una nota en el tick 60 (2 250 muestras... = 12 000 / 250 = 48 -> faltan 12 ticks) y se quita la otra.
+    // Se añade una nota en el tick 60 (faltan 12 ticks para llegar) y se quita la otra.
     song.notes.clear();
     song.notes.push(Note {
         track: 2,
@@ -668,7 +698,11 @@ fn shortening_the_pattern_past_a_paused_position() {
     load(&mut engine, &song);
     assert!(engine.is_paused());
     // 192 dentro de un loop de 96: vuelve a empezar (el redondeo la deja justo antes del final).
-    assert!((0.0..96.0).contains(&engine.position()), "{}", engine.position());
+    assert!(
+        (0.0..96.0).contains(&engine.position()),
+        "{}",
+        engine.position()
+    );
 
     song.loop_end = 384;
     load(&mut engine, &song);

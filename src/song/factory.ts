@@ -1,5 +1,6 @@
 import { PRESETS, presetInstrument } from './presets';
 import type { DrumHit, Instrument, Macro, Note, Pattern, Song, Track, TrackKind } from './types';
+import { DEFAULT_VOLUME } from './types';
 
 export function newId(): string {
   return crypto.randomUUID();
@@ -53,7 +54,7 @@ function track(
     instrument: 'instrument' in content ? content.instrument : null,
     kit: 'kit' in content ? content.kit : null,
     basePitch,
-    volume: 15,
+    volume: DEFAULT_VOLUME,
     muted: false,
     solo: false,
   };
@@ -69,7 +70,7 @@ function presetHit(name: string): DrumHit {
 export function createSong(): Song {
   return {
     format: 'pulso8',
-    version: 1,
+    version: 2,
     title: 'Sin título',
     bpm: 120,
     beatsPerBar: 4,

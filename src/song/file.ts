@@ -9,6 +9,7 @@ import type {
   Track,
   TrackKind,
 } from './types';
+import { MAX_VOLUME } from './types';
 
 const SCALE_KINDS: readonly ScaleKind[] = [
   'major',
@@ -21,6 +22,10 @@ const SCALE_KINDS: readonly ScaleKind[] = [
   'chromatic',
 ];
 const TRACK_KINDS: readonly TrackKind[] = ['pulse', 'pulse', 'triangle', 'noise', 'dpcm'];
+/** Versión que se escribe. La 1 se abre y se convierte. */
+const VERSION = 2;
+/** En la versión 1, el volumen de pista iba de 0 a 15 (siempre 15: no había con qué cambiarlo). */
+const V1_MAX_VOLUME = 15;
 const MAX_STEPS = 32;
 /** Notas por patrón: las mismas que el motor acepta en una canción compilada (`MAX_NOTES` en song.rs). */
 export const MAX_NOTES_PER_PATTERN = 8192;
@@ -110,7 +115,13 @@ function kit(value: unknown, kind: TrackKind): DrumHit[] {
   });
 }
 
-function tracks(value: unknown): Track[] {
+/** Volumen de pista en %; el de la versión 1 se pasa a su proporción, y 15 da 100 %. */
+function volume(value: unknown, version: number): number {
+  if (version === 1) return Math.round((int(value, 0, V1_MAX_VOLUME) * MAX_VOLUME) / V1_MAX_VOLUME);
+  return int(value, 0, MAX_VOLUME);
+}
+
+function tracks(value: unknown, version: number): Track[] {
   const ids = new Set<string>();
   return list(value, TRACK_KINDS.length, TRACK_KINDS.length).map((item, index) => {
     const raw = record(item);
@@ -127,7 +138,7 @@ function tracks(value: unknown): Track[] {
       instrument: drum ? null : instrument(raw.instrument, kind),
       kit: drum ? kit(raw.kit, kind) : null,
       basePitch: int(raw.basePitch, 0, 127),
-      volume: int(raw.volume, 0, 15),
+      volume: volume(raw.volume, version),
       muted: bool(raw.muted),
       solo: bool(raw.solo),
     };
@@ -168,16 +179,16 @@ function patterns(value: unknown, song: Track[]): Pattern[] {
   });
 }
 
-function song(raw: Raw): Song {
+function song(raw: Raw, version: number): Song {
   const scale = record(raw.scale);
   if (!SCALE_KINDS.includes(scale.kind as ScaleKind)) fail();
   if (raw.output !== 'clean' && raw.output !== 'tv') fail();
   if (raw.beatsPerBar !== 3 && raw.beatsPerBar !== 4) fail();
   if (typeof raw.bpm !== 'number' || !(raw.bpm >= 60 && raw.bpm <= 240)) fail();
-  const parsedTracks = tracks(raw.tracks);
+  const parsedTracks = tracks(raw.tracks, version);
   return {
     format: 'pulso8',
-    version: 1,
+    version: VERSION,
     title: text(raw.title),
     bpm: raw.bpm,
     beatsPerBar: raw.beatsPerBar,
@@ -194,9 +205,9 @@ export function parseSong(source: string): ParseResult {
     const raw: unknown = JSON.parse(source);
     const top = record(raw);
     if (top.format !== 'pulso8') return { ok: false, reason: 'damaged' };
-    if (typeof top.version === 'number' && top.version > 1) return { ok: false, reason: 'newer' };
-    if (top.version !== 1) return { ok: false, reason: 'damaged' };
-    return { ok: true, song: song(top) };
+    if (typeof top.version === 'number' && top.version > VERSION) return { ok: false, reason: 'newer' };
+    if (top.version !== 1 && top.version !== VERSION) return { ok: false, reason: 'damaged' };
+    return { ok: true, song: song(top, top.version) };
   } catch {
     return { ok: false, reason: 'damaged' };
   }

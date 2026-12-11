@@ -41,12 +41,20 @@ describe('compilePattern', () => {
     const { song, pattern, ids } = setup();
     pattern.notes.push(createNote({ trackId: ids[0]!, start: 0, length: 96, pitch: 72 }));
     const out = parse(compile(song).words);
-    expect(out.header.slice(0, 10)).toEqual([0x50554c38, 1, 12000, 0, 384, 5, 6, 1, 1, 2]);
+    expect(out.header.slice(0, 10)).toEqual([0x50554c38, 2, 12000, 0, 384, 5, 6, 1, 1, 2]);
     expect(out.tracks.map((t) => t[0])).toEqual([0, 0, 1, 2, 3]);
+    // Versión 2: la segunda palabra de cada pista es su volumen en %.
+    expect(out.tracks.map((t) => t[1])).toEqual([100, 100, 100, 100, 100]);
     // Tras las notas va el sample del bombo: su largo y sus bytes, de 4 en 4.
     expect(out.length).toBe(out.expectedLength + 1 + Math.ceil(SAMPLES.bombo!.length / 4));
     expect(patternTicks(pattern, 4)).toBe(4 * TICKS_PER_BEAT);
     expect(TICKS_PER_STEP * 4).toBe(TICKS_PER_BEAT);
+  });
+
+  test('el volumen de cada pista va en % al motor, también en las de batería', () => {
+    const { song } = setup();
+    song.tracks.forEach((track, i) => (track.volume = [100, 0, 37, 80, 5][i]!));
+    expect(parse(compile(song).words).tracks.map((t) => t[1])).toEqual([100, 0, 37, 80, 5]);
   });
 
   test('opciones: tv y loop', () => {
@@ -167,7 +175,7 @@ describe('compilePattern', () => {
     song.tracks[1]!.volume = 0;
     song.tracks[2]!.muted = true;
     expect(compile(song).noteCount).toBe(0);
-    song.tracks[1]!.volume = 15;
+    song.tracks[1]!.volume = 1;
     expect(compile(song).noteCount).toBe(1);
   });
 

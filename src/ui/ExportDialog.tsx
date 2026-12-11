@@ -98,11 +98,13 @@ export function ExportDialog() {
 
   /**
    * Pide dónde guardar. Los navegadores solo abren el selector poco después de un clic: si el
-   * cálculo tardó más (`clicked` false), se pasa a «Listo» y se espera a otro clic.
+   * cálculo tardó más (`clicked` false), se pasa a «Listo» y se espera a otro clic. El diálogo
+   * nativo del escritorio no lo necesita y se abre en el acto.
    */
   async function save(bytes: Uint8Array, mine: number, clicked: boolean): Promise<void> {
     if (!plan) return;
-    if (!clicked && globalThis.navigator?.userActivation?.isActive === false) {
+    const needsGesture = files.binaryNeedsGesture ?? true;
+    if (!clicked && needsGesture && globalThis.navigator?.userActivation?.isActive === false) {
       setPhase({ kind: 'ready', bytes });
       requestAnimationFrame(() => primary.current?.focus());
       return;

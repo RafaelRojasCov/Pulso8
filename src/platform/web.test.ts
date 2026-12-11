@@ -22,6 +22,10 @@ function fakeHandle(name: string, text = '') {
 
 const abort = () => new DOMException('cancelado', 'AbortError');
 
+test('el selector del navegador solo se abre poco después de un clic', () => {
+  expect(createWebHost(window).files.binaryNeedsGesture).toBe(true);
+});
+
 describe('con File System Access', () => {
   test('abre con el selector y devuelve el handle', async () => {
     const handle = fakeHandle('a.pulso8', '{"x":1}');

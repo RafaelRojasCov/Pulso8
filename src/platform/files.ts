@@ -29,6 +29,11 @@ export interface FilePort {
   save(text: string, name: string, handle?: unknown): Promise<unknown | null>;
   /** false si se canceló. */
   saveBinary(bytes: Uint8Array, name: string): Promise<boolean>;
+  /**
+   * ¿El selector de `saveBinary` solo se abre poco después de un clic? En el navegador sí; el
+   * diálogo nativo del escritorio no. Sin decir nada, se supone que sí.
+   */
+  readonly binaryNeedsGesture?: boolean;
 }
 
 /** Lo que la interfaz le pide a cada plataforma además de los archivos. */

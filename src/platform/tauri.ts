@@ -53,6 +53,8 @@ function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
 
 /** En escritorio, el handle de un archivo es su ruta. Los diálogos dan permiso sobre la que se elige. */
 const files: FilePort = {
+  binaryNeedsGesture: false,
+
   async open() {
     const path = await inSpanish(() => open({ multiple: false, directory: false, filters: [SONG_FILTER] }));
     return path === null ? null : readSong(path);
@@ -80,7 +82,6 @@ const files: FilePort = {
   },
 };
 
-/** Engancha el cierre de la ventana y las canciones que el sistema pide abrir. */
 /** Lo máximo que se espera, al cerrar, a que el almacén o un guardado respondan. */
 export const CLOSE_WAIT_MS = 3000;
 
@@ -94,6 +95,7 @@ async function within(task: Promise<void>, ms: number): Promise<void> {
   }
 }
 
+/** Engancha el cierre de la ventana y las canciones que el sistema pide abrir. */
 function attach({ requestClose, beforeClose, openRequested, openFailed }: HostHooks): () => void {
   const disposers: Array<() => void> = [];
   let detached = false;

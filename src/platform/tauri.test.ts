@@ -54,6 +54,10 @@ beforeEach(() => {
 });
 
 describe('archivos', () => {
+  test('el diálogo nativo de guardar no necesita un clic reciente', () => {
+    expect(createTauriHost().files.binaryNeedsGesture).toBe(false);
+  });
+
   test('abrir lee la ruta elegida y la usa de handle', async () => {
     mocks.open.mockResolvedValue('/música/Bosque.pulso8');
     mocks.readTextFile.mockResolvedValue('{}');

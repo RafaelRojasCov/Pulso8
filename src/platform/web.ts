@@ -67,6 +67,8 @@ function pickWithInput(win: Window): Promise<File | null> {
 
 export function createWebHost(win: FsWindow = window): Host {
   const files: FilePort = {
+    binaryNeedsGesture: true,
+
     async open(): Promise<OpenedFile | null> {
       if (win.showOpenFilePicker) {
         let handle: FileHandle | undefined;

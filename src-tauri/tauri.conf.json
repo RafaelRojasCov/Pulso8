@@ -41,7 +41,13 @@
         "name": "Canción de Pulso8",
         "description": "Canción de Pulso8",
         "mimeType": "application/vnd.pulso8+json",
-        "role": "Editor"
+        "role": "Editor",
+        "exportedType": {
+          "identifier": "app.pulso8.studio.song",
+          "conformsTo": [
+            "public.json"
+          ]
+        }
       }
     ]
   }

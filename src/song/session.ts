@@ -23,7 +23,7 @@ export interface SessionDeps {
 
 function reasonOf(error: unknown): string {
   if (error instanceof Error && error.message) return error.message;
-  return typeof error === 'string' && error ? error : 'error desconocido';
+  return typeof error === 'string' && error ? error : es.file.unknownError;
 }
 
 /** Guardar, abrir y crear canciones. Sin React: lo usa la interfaz y lo prueban los tests. */

@@ -16,7 +16,7 @@ interface Job {
   cancel: ReturnType<typeof vi.fn>;
 }
 
-const exporter = vi.hoisted(() => ({ jobs: [] as unknown[], saveBinary: vi.fn() }));
+const exporter = vi.hoisted(() => ({ jobs: [] as unknown[], saveBinary: vi.fn(), needsGesture: true }));
 const jobs = () => exporter.jobs as Job[];
 
 vi.mock('../audio/exportClient', async (importOriginal) => ({
@@ -31,7 +31,14 @@ vi.mock('../audio/exportClient', async (importOriginal) => ({
     return { result, cancel };
   },
 }));
-vi.mock('./appSession', () => ({ files: { saveBinary: exporter.saveBinary } }));
+vi.mock('./appSession', () => ({
+  files: {
+    saveBinary: exporter.saveBinary,
+    get binaryNeedsGesture() {
+      return exporter.needsGesture;
+    },
+  },
+}));
 
 MotionGlobalConfig.skipAnimations = true;
 const { ExportDialog } = await import('./ExportDialog');
@@ -58,6 +65,7 @@ async function openAndRun() {
 beforeEach(() => {
   exporter.jobs.length = 0;
   exporter.saveBinary.mockReset().mockResolvedValue(true);
+  exporter.needsGesture = true;
   setActivation(undefined);
   studio().replaceSong(demoSong());
   useFileUi.setState({ message: null });
@@ -208,6 +216,17 @@ describe('guardar tras esperar', () => {
     expect(document.activeElement?.textContent).toBe('Guardar');
     expect(within(dialog()).getByRole('progressbar').getAttribute('aria-valuenow')).toBe('100');
     fireEvent.click(button('Guardar'));
+    await flush();
+    expect(exporter.saveBinary).toHaveBeenCalledWith(WAV, 'Bosque - Bosque.wav');
+    expect(dialog().open).toBe(false);
+    expect(useFileUi.getState().message).toContain('Bosque - Bosque.wav');
+  });
+
+  test('en el escritorio el selector no necesita un clic: guarda sin pasar por «Listo»', async () => {
+    exporter.needsGesture = false;
+    await openAndRun();
+    setActivation(false);
+    jobs()[0]!.finish(WAV);
     await flush();
     expect(exporter.saveBinary).toHaveBeenCalledWith(WAV, 'Bosque - Bosque.wav');
     expect(dialog().open).toBe(false);

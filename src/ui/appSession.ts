@@ -10,13 +10,22 @@ import { commitEdits } from './commitEdits';
 import { fileUi } from './fileUi';
 
 let hostLoading: Promise<Host> | null = null;
-const host = () => (hostLoading ??= loadHost());
+let loadedHost: Host | null = null;
+const host = () =>
+  (hostLoading ??= loadHost().then((loaded) => {
+    loadedHost = loaded;
+    return loaded;
+  }));
 
 /** Los archivos de la plataforma, que se carga la primera vez que hace falta. */
 export const files: FilePort = {
   open: async () => (await host()).files.open(),
   save: async (text, name, handle) => (await host()).files.save(text, name, handle),
   saveBinary: async (bytes, name) => (await host()).files.saveBinary(bytes, name),
+  // Mientras no se sepa la plataforma, lo prudente: que haga falta un clic.
+  get binaryNeedsGesture() {
+    return loadedHost?.files.binaryNeedsGesture ?? true;
+  },
 };
 
 // Una edición que pasaría del límite de notas no se hace: se dice por qué.

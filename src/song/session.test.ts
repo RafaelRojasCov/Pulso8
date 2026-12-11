@@ -1,4 +1,5 @@
 import { beforeEach, describe, expect, test, vi } from 'vitest';
+import { es } from '../i18n/es';
 import type { FilePort } from '../platform/files';
 import { createNote, createSong } from './factory';
 import { createSession, type UnsavedChoice } from './session';
@@ -262,6 +263,14 @@ describe('guardar', () => {
     t.files.save.mockRejectedValue('ruta no permitida');
     await t.session.save();
     expect(t.notify).toHaveBeenCalledWith(expect.stringContaining('ruta no permitida'));
+  });
+
+  test('sin ningún motivo, lo dice en español', async () => {
+    const t = setup();
+    t.edit();
+    t.files.save.mockRejectedValue(undefined);
+    await t.session.save();
+    expect(t.notify).toHaveBeenCalledWith(es.file.saveFailed(es.file.unknownError));
   });
 
   test('si se cancela, sigue sin guardar y no dice nada', async () => {

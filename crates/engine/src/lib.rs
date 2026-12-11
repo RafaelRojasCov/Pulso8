@@ -56,7 +56,11 @@ impl Spike {
 
             self.pulse_phase += hz / self.sample_rate;
             self.pulse_phase -= self.pulse_phase.floor();
-            let square = if self.pulse_phase < PULSE_DUTY { 1.0 } else { -1.0 };
+            let square = if self.pulse_phase < PULSE_DUTY {
+                1.0
+            } else {
+                -1.0
+            };
             let pulse = square * PULSE_GAIN;
 
             if self.frame.is_multiple_of(6) {

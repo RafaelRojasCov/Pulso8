@@ -98,7 +98,7 @@ mod tests {
     use crate::channel::Channel;
     use crate::mixer::nes_mix;
     use crate::pulse::Pulse;
-    use crate::tuning::{pulse_period, CPU_HZ};
+    use crate::tuning::{CPU_HZ, pulse_period};
 
     #[test]
     fn step_settles_before_sample_32() {

@@ -33,11 +33,7 @@ pub enum Output {
 const FLUSH: f64 = 1e-18;
 
 fn flush(v: f64) -> f64 {
-    if v.abs() < FLUSH {
-        0.0
-    } else {
-        v
-    }
+    if v.abs() < FLUSH { 0.0 } else { v }
 }
 
 /// Prefiltro bilineal con deformación de frecuencia: `k = tan(pi fc / fs)` da -3 dB exactos en `fc`.

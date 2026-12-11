@@ -73,26 +73,40 @@ describe('costura del loop', () => {
     });
   });
 
-  test('el principio del archivo continúa su final: son muestras seguidas del motor', async () => {
-    const rate = 44100;
+  /** Bosque a su tempo, y a 137 bpm, donde una vuelta no es un número entero de muestras. */
+  const continuity: Array<[string, number, number | null]> = [
+    ['Bosque a su tempo, 44,1 kHz', 44100, null],
+    ['Bosque a 137 bpm, 48 kHz (vuelta de muestras no enteras)', 48000, 137],
+  ];
+
+  test.each(continuity)('el principio del archivo continúa su final: %s', async (_name, rate, bpm) => {
     const song = demoSong();
+    if (bpm !== null) song.bpm = bpm;
     const { out, words, ticks } = await render(song, rate);
+    const exact = ((ticks * 60) / (song.bpm * 96)) * rate;
+    if (bpm !== null) expect(Number.isInteger(exact)).toBe(false);
     const n = lapLength(ticks, song.bpm, rate);
     const fade = Math.round(0.005 * rate);
     // Referencia: otra instancia del motor tocando dos vueltas y 5 ms.
     const reference = await createEngine(rate, wasm);
     reference.load(words);
     reference.play(0);
-    const all = reference.render(2 * n + fade).left;
-    expect(out.left.length).toBe(n);
-    expect(out.left[0]).toBe(all[2 * n]);
-    // Fuera de la mezcla es la segunda vuelta tal cual.
-    expect(Array.from(out.left.subarray(fade))).toEqual(Array.from(all.subarray(n + fade, 2 * n)));
-    // Dentro, una mezcla de la continuación y del principio de la propia vuelta.
-    for (const i of [1, fade >> 1, fade - 1]) {
-      const [low, high] = [all[2 * n + i]!, all[n + i]!].sort((a, b) => a - b);
-      expect(out.left[i]!).toBeGreaterThanOrEqual(low! - 1e-6);
-      expect(out.left[i]!).toBeLessThanOrEqual(high! + 1e-6);
+    const all = reference.render(2 * n + fade);
+    for (const [file, engine] of [
+      [out.left, all.left],
+      [out.right, all.right],
+    ] as const) {
+      expect(file.length).toBe(n);
+      // La última muestra del archivo va seguida, al repetirlo, de la primera: la que el motor da justo después.
+      expect(file[0]).toBe(engine[2 * n]);
+      // Fuera de la mezcla es la segunda vuelta tal cual.
+      expect(Array.from(file.subarray(fade))).toEqual(Array.from(engine.subarray(n + fade, 2 * n)));
+      // Dentro, una mezcla de la continuación y del principio de la propia vuelta.
+      for (const i of [1, fade >> 1, fade - 1]) {
+        const [low, high] = [engine[2 * n + i]!, engine[n + i]!].sort((a, b) => a - b);
+        expect(file[i]!).toBeGreaterThanOrEqual(low! - 1e-6);
+        expect(file[i]!).toBeLessThanOrEqual(high! + 1e-6);
+      }
     }
   });
 

@@ -241,6 +241,7 @@ describe('foco', () => {
     '<select data-target><option>a</option></select>',
     '<div role="menu"><button role="menuitem" data-target>a</button></div>',
     '<ul role="listbox"><li role="option" tabindex="0" data-target>a</li></ul>',
+    '<button role="combobox" aria-haspopup="listbox" aria-expanded="true" data-target>a</button>',
     '<div role="dialog" aria-modal="true"><button data-target>a</button></div>',
   ])('listas, menús y diálogos conservan el espacio y las letras: %s', (html) => {
     const target = mount(html);

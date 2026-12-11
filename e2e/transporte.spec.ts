@@ -217,3 +217,54 @@ test.describe('reproducir, pausar, reanudar y parar', () => {
     await stop(page).click();
   });
 });
+
+test.describe('el reloj de la barra superior', () => {
+  const now = (page: Page) => page.getByTestId('time-now');
+  const total = (page: Page) => page.getByTestId('time-total');
+  const ms = (text: string | null) => Number(text!.slice(0, 2)) * 60_000 + Number(text!.slice(3, 5)) * 1000 + Number(text!.slice(6));
+
+  test('parado 00:00.000, avanza al sonar, queda quieto en pausa y vuelve a 00:00.000 al detener', async ({ page }) => {
+    await openApp(page);
+    const group = page.getByRole('group', { name: 'Tiempo de reproducción' });
+    await expect(group).toBeVisible();
+    await expect(now(page)).toHaveText('00:00.000');
+    await expect(total(page)).toHaveText(/^\d\d:\d\d\.\d{3}$/);
+    const duration = ms(await total(page).textContent());
+    expect(duration).toBeGreaterThan(0);
+
+    await play(page).click();
+    await expect.poll(async () => ms(await now(page).textContent()), { message: 'el tiempo avanza' }).toBeGreaterThan(300);
+
+    await pause(page).click();
+    await expect(resume(page)).toBeVisible();
+    const quiet = await (async () => {
+      let last = '';
+      await expect
+        .poll(async () => {
+          const text = (await now(page).textContent()) ?? '';
+          const same = text === last;
+          last = text;
+          return same;
+        }, { intervals: [120] })
+        .toBe(true);
+      return last;
+    })();
+    expect(ms(quiet), 'quedó después del principio').toBeGreaterThan(0);
+    expect(ms(quiet), 'y dentro del patrón').toBeLessThanOrEqual(duration);
+    await page.waitForTimeout(500);
+    await expect(now(page), 'en pausa no se mueve').toHaveText(quiet);
+    await expect(page.getByRole('status').filter({ hasText: 'En pausa en' })).toContainText(quiet);
+
+    await stop(page).click();
+    await expect(now(page)).toHaveText('00:00.000');
+    await expect(total(page), 'la duración no cambia').toHaveText(/^\d\d:\d\d\.\d{3}$/);
+  });
+
+  test('un clic alterna entre el tiempo y compás.tiempo.paso', async ({ page }) => {
+    await openApp(page);
+    await page.getByRole('button', { name: /Mostrar la posición musical/ }).click();
+    await expect(now(page)).toHaveText('01.1.1');
+    await page.getByRole('button', { name: /Mostrar el tiempo/ }).click();
+    await expect(now(page)).toHaveText('00:00.000');
+  });
+});

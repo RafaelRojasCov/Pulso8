@@ -16,7 +16,9 @@ const sound = vi.hoisted(() => ({
   retry: vi.fn(),
   dismissError: vi.fn(),
   onFrame: vi.fn(() => () => {}),
-  store: { getState: () => ({ playing: false }), subscribe: () => () => {} },
+  position: vi.fn(() => ({ status: 'stopped', tick: 0, seconds: 0, durationTicks: 1536, durationSeconds: 6.857, settled: true })),
+  positionAt: vi.fn(),
+  store: { getState: () => ({ playing: false, loop: true }), subscribe: () => () => {} },
 }));
 const playing = vi.hoisted(() => ({ playing: false, paused: false, loop: true, error: null as string | null }));
 vi.mock('../audio/playback', () => ({ playback: sound, usePlayback: () => playing }));
@@ -186,7 +188,7 @@ test('un fallo de audio se avisa sin interrumpir, con reintentar y cerrar', () =
   cleanup();
   playing.error = es.audio.engineFailed;
   render(<App />);
-  const notice = screen.getAllByRole('status')[0]!;
+  const notice = screen.getAllByRole('status').find((el) => el.textContent?.includes(es.audio.engineFailed))!;
   expect(notice.textContent).toContain(es.audio.engineFailed);
   fireEvent.click(within(notice).getByRole('button', { name: 'Reintentar' }));
   fireEvent.click(within(notice).getByRole('button', { name: es.notice.dismiss }));

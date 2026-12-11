@@ -14,6 +14,7 @@ import { TextField } from './components/TextField';
 import { Tooltip } from './components/Tooltip';
 import { session } from './appSession';
 import { ExportDialog } from './ExportDialog';
+import { TimeDisplay } from './TimeDisplay';
 import { SHORTCUTS } from './keys';
 
 const MIN_BPM = 60;
@@ -39,16 +40,17 @@ export function TopBar() {
   return (
     <header
       aria-label={t.label}
-      className="col-span-2 grid grid-cols-[1fr_auto_1fr] items-center gap-4 border-b border-line bg-panel px-4"
+      className="col-span-2 grid grid-cols-[minmax(0,1fr)_auto_auto] items-center gap-3 border-b border-line bg-panel px-3"
     >
-      <div className="flex min-w-0 items-center gap-4">
+      <div className="flex min-w-0 items-center gap-3">
         <Logo />
         <FileMenu />
         <SongTitle />
         <UnsavedDot />
       </div>
-      <div className="flex items-center gap-4">
+      <div className="flex items-center gap-3">
         <Transport />
+        <TimeDisplay />
         <SongSettings />
       </div>
       <div className="flex items-center justify-end gap-1">
@@ -155,7 +157,7 @@ function SongSettings() {
   const output = useStudio((s) => s.song.output);
   const { edit, beginGesture, endGesture } = useStudio.getState();
   return (
-    <div role="group" aria-label={t.settings} className="flex gap-3 rounded-well bg-sunken px-2 pt-1 pb-1.5">
+    <div role="group" aria-label={t.settings} className="flex gap-2.5 rounded-well bg-sunken px-2 pt-1 pb-1.5">
       <Field label={t.tempo} hint={t.tempoHint}>
         <div className="relative">
           <NumberField
@@ -189,14 +191,14 @@ function SongSettings() {
           value={String(scale.root)}
           options={ROOTS}
           onChange={(next) => edit((song) => void (song.scale.root = Number(next)))}
-          className="w-16"
+          className="w-14"
         />
         <Select
           label={t.scaleKind}
           value={scale.kind}
           options={SCALES}
           onChange={(next) => edit((song) => void (song.scale.kind = next))}
-          className="w-32"
+          className="w-28"
         />
       </Field>
       <Field label={t.output} hint={t.outputHint[output]}>

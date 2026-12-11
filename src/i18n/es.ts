@@ -139,6 +139,17 @@ export const es = {
     undo: 'Deshacer',
     redo: 'Rehacer',
   },
+  time: {
+    label: 'Tiempo de reproducción',
+    toMusical: 'Mostrar la posición musical (compás.tiempo.paso)',
+    toTime: 'Mostrar el tiempo (minutos:segundos.milésimas)',
+    hintTime:
+      'Dónde va la reproducción y cuánto dura el patrón, en minutos, segundos y milésimas. Haz clic para ver compás.tiempo.paso.',
+    hintMusical: 'Dónde va la reproducción en compás.tiempo.paso. Haz clic para ver el tiempo en minutos y segundos.',
+    bars: (count: number) => `${count} ${count === 1 ? 'compás' : 'compases'}`,
+    pausedAt: (now: string, total: string) => `En pausa en ${now} de ${total}`,
+    stopped: 'Detenido',
+  },
   notes: ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'],
   scales: {
     major: { name: 'Mayor', hint: 'Mayor: alegre y luminosa.' },

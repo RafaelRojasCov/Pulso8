@@ -6,6 +6,7 @@ import { es } from '../i18n/es';
 
 const sound = vi.hoisted(() => ({ toggle: vi.fn(), stop: vi.fn(), setLoop: vi.fn() }));
 const state = vi.hoisted(() => ({ playing: false, paused: false, loop: true, error: null as string | null }));
+vi.mock('./TimeDisplay', () => ({ TimeDisplay: () => null }));
 vi.mock('../audio/playback', () => ({ playback: sound, usePlayback: () => state }));
 vi.mock('./appSession', () => ({
   session: { newSong: vi.fn(), open: vi.fn(), save: vi.fn(), saveAs: vi.fn() },

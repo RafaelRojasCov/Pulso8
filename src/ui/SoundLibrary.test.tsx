@@ -195,3 +195,24 @@ test('se arrastra con el tipo de preset y deja de sonar', () => {
   expect(findPreset(data.get(PRESET_MIME)!)!.instrument.name).toBe('Flauta');
   expect(sound.previewOff).toHaveBeenCalled();
 });
+
+test('al pulsar otro sonido, el foco que sale del anterior no corta el que suena', () => {
+  const a = item('Flauta');
+  const b = item('Héroe');
+  a.focus();
+  fireEvent.pointerDown(b);
+  b.focus();
+  act(() => void vi.advanceTimersByTime(1500));
+  expect(sound.previewOff).not.toHaveBeenCalled();
+  fireEvent.pointerUp(b);
+  expect(sound.previewOff).toHaveBeenCalledTimes(1);
+});
+
+test('si el dueño pierde el foco mientras suena, se apaga', () => {
+  const a = item('Flauta');
+  a.focus();
+  fireEvent.keyDown(a, { code: 'Space', key: ' ' });
+  item('Héroe').focus();
+  act(() => void vi.advanceTimersByTime(401));
+  expect(sound.previewOff).toHaveBeenCalledTimes(1);
+});

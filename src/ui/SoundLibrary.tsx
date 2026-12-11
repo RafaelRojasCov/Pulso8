@@ -26,11 +26,14 @@ function tracksFor(tracks: readonly Track[], preset: Preset): Track[] {
 function useAudition() {
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
   const heldSince = useRef<number | null>(null);
+  /** Sonido que está sonando: solo él puede soltarlo. */
+  const owner = useRef<string | null>(null);
 
   const stop = () => {
     clearTimeout(timer.current);
     if (heldSince.current === null) return;
     heldSince.current = null;
+    owner.current = null;
     playback.previewOff();
   };
   useEffect(() => stop, []);
@@ -40,12 +43,13 @@ function useAudition() {
     /** Suena en la pista `trackId`; el preset trae su altura (nota MIDI o índice del chip). */
     start(trackId: string, preset: Preset) {
       stop();
+      owner.current = preset.instrument.id;
       heldSince.current = Date.now();
       playback.preview(trackId, preset.pitch, { instrument: preset.instrument });
     },
     /** Soltado: si no pasaron 400 ms, sigue sonando hasta completarlos. */
-    release() {
-      if (heldSince.current === null) return;
+    release(id: string) {
+      if (heldSince.current === null || owner.current !== id) return;
       clearTimeout(timer.current);
       const left = AUDITION_MS - (Date.now() - heldSince.current);
       if (left <= 0) stop();
@@ -142,14 +146,14 @@ export function SoundLibrary() {
                   onKeyUp={(event) => {
                     if (event.code === 'Space') {
                       event.preventDefault();
-                      audition.release();
+                      audition.release(preset.instrument.id);
                     }
                   }}
                   onPress={() => listen(preset)}
                   onRelease={audition.release}
                   onTap={() => {
                     listen(preset);
-                    audition.release();
+                    audition.release(preset.instrument.id);
                   }}
                   onDragStart={audition.stop}
                   onUse={() => use(preset)}
@@ -179,7 +183,7 @@ interface PresetItemProps {
   onKeyDown: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onKeyUp: (event: KeyboardEvent<HTMLButtonElement>) => void;
   onPress: () => void;
-  onRelease: () => void;
+  onRelease: (id: string) => void;
   /** Activación sin puntero ni teclado (un lector de pantalla). */
   onTap: () => void;
   onDragStart: () => void;
@@ -218,11 +222,11 @@ function PresetItem({
       onFocus={onFocus}
       onKeyDown={onKeyDown}
       onKeyUp={onKeyUp}
-      onBlur={onRelease}
+      onBlur={() => onRelease(instrument.id)}
       onPointerDown={press}
-      onPointerUp={onRelease}
-      onPointerLeave={onRelease}
-      onPointerCancel={onRelease}
+      onPointerUp={() => onRelease(instrument.id)}
+      onPointerLeave={() => onRelease(instrument.id)}
+      onPointerCancel={() => onRelease(instrument.id)}
       onClick={(event) => {
         if (event.detail === 0) onTap();
       }}

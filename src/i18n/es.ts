@@ -150,6 +150,14 @@ export const es = {
     pausedAt: (now: string, total: string) => `En pausa en ${now} de ${total}`,
     stopped: 'Detenido',
   },
+  playhead: {
+    label: 'Posición de reproducción',
+    description:
+      'Arrástrala, o haz clic en la regla de compases, para colocar la reproducción. Flechas: un paso. Mayús y flechas: un compás. Alt y flechas: un tick. Inicio y Fin: al principio y al final del patrón.',
+    valueText: (time: string, bar: number, beat: number, step: number) =>
+      `${time}, compás ${bar}, tiempo ${beat}, paso ${step}`,
+    bubble: (time: string, musical: string) => `${time} · ${musical}`,
+  },
   notes: ['Do', 'Do♯', 'Re', 'Re♯', 'Mi', 'Fa', 'Fa♯', 'Sol', 'Sol♯', 'La', 'La♯', 'Si'],
   scales: {
     major: { name: 'Mayor', hint: 'Mayor: alegre y luminosa.' },

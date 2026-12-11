@@ -19,6 +19,7 @@ export interface EngineExports {
   p8_song_capacity(): number;
   p8_load_song(words: number): number;
   p8_play(tick: number): void;
+  p8_seek(tick: number): void;
   p8_stop(): void;
   p8_position(): number;
   p8_is_playing(): number;

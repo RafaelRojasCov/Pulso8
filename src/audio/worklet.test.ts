@@ -136,6 +136,42 @@ describe('pulso8-worklet.js', () => {
     expect(p.port.posted.some((m) => m.type === 'error')).toBe(false);
   });
 
+  test('saltar: parado deja la pausa en ese punto; sonando, se calla un instante y sigue desde él; los fotogramas cuentan los saltos', async () => {
+    const p = loadProcessor(48000);
+    p.port.onmessage({ data: { type: 'init', bytes: wasm } });
+    await vi.waitFor(() => expect(p.port.posted.map((m) => m.type)).toContain('ready'));
+    const song = createSong();
+    song.patterns[0]!.notes.push(
+      createNote({ trackId: song.tracks[0]!.id, start: 0, length: 384, pitch: 72 }),
+    );
+    p.port.onmessage({ data: { type: 'load', words: compilePattern(song, song.patterns[0]!.id).words } });
+    const frames = () => p.port.posted.filter((m) => m.type === 'frame');
+    const run = (size = 800) => {
+      const out = [new Float32Array(size), new Float32Array(size)];
+      p.process([], [out]);
+      return out[0]!;
+    };
+    const give = () => p.port.onmessage({ data: { type: 'scopes', scopes: frames().at(-1)!.scopes } });
+    // Parado: queda en pausa en el punto, callado.
+    p.port.onmessage({ data: { type: 'seek', tick: 192 } });
+    expect(Math.max(...run().map(Math.abs))).toBe(0);
+    expect(frames().at(-1)).toMatchObject({ playing: false, paused: true, tick: 192, seeks: 1 });
+    give();
+    // Reanudar sigue desde ahí.
+    p.port.onmessage({ data: { type: 'resume' } });
+    run(4800);
+    expect(frames().at(-1)!.tick as number).toBeGreaterThan(192);
+    give();
+    // Sonando: un salto cambia la posición en el acto y el sonido vuelve tras el fundido.
+    p.port.onmessage({ data: { type: 'seek', tick: 48 } });
+    const jumped = run(4800);
+    expect(frames().at(-1)).toMatchObject({ playing: true, paused: false, seeks: 2 });
+    expect(frames().at(-1)!.tick as number).toBeGreaterThan(48);
+    expect(frames().at(-1)!.tick as number).toBeLessThan(48 + 4800 * 0.004 + 1e-6);
+    expect(Math.max(...jumped.slice(1000).map(Math.abs))).toBeGreaterThan(0.01);
+    expect(p.port.posted.some((m) => m.type === 'error')).toBe(false);
+  });
+
   test('una canción inválida avisa; un fallo interno da silencio y un único error', async () => {
     const p = loadProcessor(44100);
     p.port.onmessage({ data: { type: 'init', bytes: wasm } });

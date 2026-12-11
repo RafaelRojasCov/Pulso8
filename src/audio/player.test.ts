@@ -150,6 +150,34 @@ describe('Player', () => {
     expect(player.sampleRate).toBeNull();
   });
 
+  test('saltar se envía en orden, también antes de que el motor esté listo, y los fotogramas cuentan los saltos', async () => {
+    const fakes = setup();
+    const player = new Player(fakes.deps);
+    player.seek(120);
+    const frames: { tick: number; seeks: number }[] = [];
+    player.onFrame((frame) => frames.push(frame));
+    const started = player.start();
+    fakes.finishLoading();
+    await started;
+    player.seek(240.5);
+    expect(fakes.sent()).toEqual([
+      { type: 'seek', tick: 120 },
+      { type: 'seek', tick: 240.5 },
+    ]);
+    const emit = (data: unknown) => fakes.nodes[0]!.port.onmessage?.({ data });
+    emit({ type: 'frame', tick: 5, playing: true, paused: false, seeks: 1, scopes: new Float32Array(5 * 256) });
+    // Un motor viejo que no cuenta saltos cuenta como cero.
+    emit({ type: 'frame', tick: 6, playing: true, paused: false, scopes: new Float32Array(5 * 256) });
+    expect(frames.map(({ tick, seeks }) => ({ tick, seeks }))).toEqual([
+      { tick: 5, seeks: 1 },
+      { tick: 6, seeks: 0 },
+    ]);
+    const before = fakes.sent().length;
+    player.close();
+    player.seek(10);
+    expect(fakes.sent()).toHaveLength(before);
+  });
+
   test('start es idempotente, también si se llama a la vez', async () => {
     const fakes = setup();
     const player = new Player(fakes.deps);

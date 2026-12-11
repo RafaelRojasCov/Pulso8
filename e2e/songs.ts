@@ -1,7 +1,7 @@
 import { demoSong } from '../src/song/demo';
 import { createNote, newId } from '../src/song/factory';
 import { serializeSong } from '../src/song/file';
-import { PRESETS } from '../src/song/presets';
+import { BUILT_IN_PRESETS } from '../src/song/presets';
 import { type Song, TICKS_PER_STEP } from '../src/song/types';
 
 export { demoSong };
@@ -27,7 +27,7 @@ export function heavySong(): Song {
   // Kits de ocho golpes (la biblioteca tiene cinco de ruido y tres de samples: se repiten).
   const [, , , noise, samples] = song.tracks;
   for (const track of [noise!, samples!]) {
-    const drums = PRESETS.filter((p) => p.category === 'bateria' && p.instrument.kind === track.kind);
+    const drums = BUILT_IN_PRESETS.filter((p) => p.category === 'bateria' && p.instrument.kind === track.kind);
     while (track.kit!.length < 8) {
       const preset = drums[track.kit!.length % drums.length]!;
       track.kit!.push({ id: newId(), name: preset.instrument.name, pitch: preset.pitch, instrument: structuredClone(preset.instrument) });

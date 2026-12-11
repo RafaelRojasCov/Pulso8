@@ -1,7 +1,7 @@
 import { readFileSync } from 'node:fs';
 import { describe, expect, test } from 'vitest';
 import { demoSong } from '../song/demo';
-import { PRESETS } from '../song/presets';
+import { BUILT_IN_PRESETS } from '../song/presets';
 import { createStudioStore } from '../song/store';
 import { patternTicks, type Song } from '../song/types';
 import { prepareExport } from './exportClient';
@@ -38,7 +38,7 @@ function playbackWords(song: Song, audition = false): Int32Array {
   const studio = createStudioStore(song);
   const playback = createPlayback({ createPlayer: () => player, studio, hasGesture: () => true });
   if (audition) {
-    const melodic = PRESETS.find((p) => p.instrument.kind === 'pulse')!;
+    const melodic = BUILT_IN_PRESETS.find((p) => p.instrument.kind === 'pulse')!;
     playback.preview(song.tracks[0]!.id, 60, { instrument: melodic.instrument });
   }
   playback.close();

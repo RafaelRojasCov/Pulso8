@@ -1,8 +1,8 @@
 import type { StoreApi } from 'zustand/vanilla';
-import { presetFits } from './applyPreset';
+import { embedPresetSamples, presetFits } from './applyPreset';
 import { newId } from './factory';
 import { MAX_KIT } from './file';
-import { findPreset, PRESETS, type Preset } from './presets';
+import { findPreset, libraryPresets, type Preset } from './presets';
 import { type StudioState, useStudio } from './store';
 import type { Track } from './types';
 
@@ -17,7 +17,7 @@ export function canAddHit(track: Track): boolean {
 /** El primer sonido de batería que el kit aún no tiene; si los tiene todos, el primero. */
 export function nextHitPreset(track: Track): Preset | undefined {
   if (!track.kit) return undefined;
-  const drums = PRESETS.filter((p) => p.category === 'bateria' && presetFits(p, track));
+  const drums = libraryPresets().filter((p) => p.category === 'bateria' && presetFits(p, track));
   const used = new Set(track.kit.map((hit) => hit.name));
   return drums.find((p) => !used.has(p.instrument.name)) ?? drums[0];
 }
@@ -33,6 +33,7 @@ export function addHit(trackId: string, presetId?: string, studio: Studio = useS
   const preset = presetId === undefined ? nextHitPreset(track) : findPreset(presetId);
   if (!preset || !presetFits(preset, track)) return null;
   edit((draft) => {
+    embedPresetSamples(draft, preset);
     draft.tracks.find((t) => t.id === trackId)!.kit!.push({
       id: newId(),
       name: preset.instrument.name,

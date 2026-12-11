@@ -1,4 +1,4 @@
-import { PRESETS, presetInstrument } from './presets';
+import { BUILT_IN_PRESETS, presetInstrument } from './presets';
 import type { DrumHit, Instrument, Macro, Note, Pattern, Song, Track, TrackKind } from './types';
 import { DEFAULT_VOLUME } from './types';
 
@@ -62,7 +62,7 @@ function track(
 
 /** Un golpe de batería con el sonido y la altura de un preset. */
 function presetHit(name: string): DrumHit {
-  const preset = PRESETS.find((p) => p.instrument.name === name)!;
+  const preset = BUILT_IN_PRESETS.find((p) => p.instrument.name === name)!;
   return hit(name, preset.pitch, presetInstrument(name));
 }
 
@@ -70,7 +70,7 @@ function presetHit(name: string): DrumHit {
 export function createSong(): Song {
   return {
     format: 'pulso8',
-    version: 2,
+    version: 3,
     title: 'Sin título',
     bpm: 120,
     beatsPerBar: 4,
@@ -84,5 +84,6 @@ export function createSong(): Song {
       track('Samples', 'dpcm', 0, { kit: [presetHit('Bombo')] }),
     ],
     patterns: [createPattern('Patrón 1', 1)],
+    samples: {},
   };
 }

@@ -14,6 +14,7 @@ Es la primera fase, «primer loop»:
 - Patrones de 1 a 16 compases, en 3/4 o 4/4, de 60 a 240 de tempo, con escala elegida (el piano atenúa las notas que no son de la escala).
 - Cuadrícula de pasos y piano roll, con velocidad de cada nota, zoom y edición con ratón o teclado.
 - Biblioteca de sonidos originales (melodías, bajos, arpegios, batería y efectos) que se sueltan sobre una pista.
+- Paquetes de sonidos (`.pulso8pack`): se instalan desde la biblioteca o arrastrándolos sobre ella, y añaden sonidos a la biblioteca. Son solo datos, se comprueban enteros al instalarlos y siguen instalados al volver a abrir. Las canciones guardan una copia de lo que usan, así que suenan igual sin el paquete. Cómo hacer uno: [`docs/paquetes-de-sonidos.md`](docs/paquetes-de-sonidos.md); hay un ejemplo en [`examples/`](examples/).
 - Salida «Limpio» o «Televisor» (con menos graves, como sonaba en una tele).
 - Deshacer y rehacer, hasta 200 pasos.
 - Guardar y abrir canciones (`.pulso8`) y autoguardado: al volver a abrir la aplicación, la canción sigue donde estaba.
@@ -88,12 +89,13 @@ En macOS se usa Cmd; en los demás sistemas, Ctrl.
 | `crates/engine-wasm/` | Las funciones del motor que se exportan a WebAssembly. |
 | `public/pulso8-worklet.js` | El AudioWorklet que ejecuta el motor en el navegador. |
 | `src/audio/` | Reproductor, carga del motor, render del loop, codificación del WAV y worker de exportación. |
-| `src/song/` | La canción: tipos, almacén con deshacer, compilación hacia el motor, presets, escalas, archivo y autoguardado. |
+| `src/song/` | La canción: tipos, almacén con deshacer, compilación hacia el motor, presets, escalas, archivo y autoguardado. También los paquetes de sonidos: formato y validación (`pack.ts`) e instalados (`packLibrary.ts`). |
 | `src/platform/` | Archivos y cierre de ventana: `web.ts` (navegador) y `tauri.ts` (escritorio). |
 | `src/ui/` | La interfaz: barra superior, sonidos, patrón (`pattern/`), piano roll (`piano/`), exportar, atajos y tema. |
 | `src/i18n/es.ts` | Todos los textos visibles. |
 | `src-tauri/` | La aplicación de escritorio. |
 | `e2e/` | Pruebas de extremo a extremo y medidas. |
+| `examples/` | Un paquete de sonidos de ejemplo. |
 | `docs/superpowers/` | Diseño y plan de trabajo. |
 
 ## Licencia

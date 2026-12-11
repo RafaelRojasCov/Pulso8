@@ -12,6 +12,14 @@ export interface Preset {
    * título tal cual si no está ahí. Los que no tienen apartado van sin título.
    */
   group?: string;
+  /** Paquete instalado del que viene; los incorporados no tienen. */
+  pack?: { id: string; name: string };
+  /**
+   * Samples DPCM que el sonido trae consigo, en base64 por id. Al ponerlo en una canción se copian
+   * en ella (`Song.samples`): así la canción suena igual sin el paquete. Los incorporados no
+   * tienen: sus samples están siempre en `SAMPLES`.
+   */
+  samples?: Record<string, string>;
 }
 
 export const CATEGORIES: readonly PresetCategory[] = ['melodias', 'bajos', 'arpegios', 'bateria', 'efectos'];
@@ -318,17 +326,35 @@ export const BUILT_IN_PRESETS: readonly Preset[] = [
   }),
 ];
 
+/** Los sonidos de los paquetes instalados, detrás de los incorporados. Los pone `packLibrary.ts`. */
+let library: readonly Preset[] = BUILT_IN_PRESETS;
+const listeners = new Set<() => void>();
+
 /**
- * Todos los sonidos que ve la biblioteca. Hoy son los incorporados; un paquete de sonidos solo
- * tendría que añadir los suyos aquí (cada `id` debe ser único y los samples DPCM, estar en `SAMPLES`).
+ * Todos los sonidos que ve la biblioteca: los incorporados y luego los de los paquetes, en el orden
+ * en que se instalaron. «Añadir golpe» recorre esta lista, así que ofrece antes los incorporados.
  */
-export const PRESETS: readonly Preset[] = BUILT_IN_PRESETS;
+export function libraryPresets(): readonly Preset[] {
+  return library;
+}
+
+/** Cambia los sonidos de paquetes (cada `id` debe ser único y no ser el de un incorporado). */
+export function setPackPresets(presets: readonly Preset[]): void {
+  library = presets.length === 0 ? BUILT_IN_PRESETS : [...BUILT_IN_PRESETS, ...presets];
+  for (const listener of [...listeners]) listener();
+}
+
+/** Avisa cuando cambian los sonidos de la biblioteca; devuelve cómo dejar de escuchar. */
+export function subscribeLibrary(listener: () => void): () => void {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+}
 
 /** Apartados de la batería, en el orden en que salen en la biblioteca. */
 export const DRUM_GROUPS: readonly string[] = ['bombos', 'cajas', 'toms', 'platillos', 'percusion'];
 
 export function findPreset(id: string): Preset | undefined {
-  return PRESETS.find((p) => p.instrument.id === id);
+  return library.find((p) => p.instrument.id === id);
 }
 
 /** ¿Suenan igual? Compara todo menos el id (un instrumento aplicado a una pista es una copia). */
@@ -346,9 +372,9 @@ export function sameSound(a: Instrument, b: Instrument): boolean {
   );
 }
 
-/** Copia de un preset lista para ponerla en una canción. */
+/** Copia de un preset incorporado lista para ponerla en una canción. */
 export function presetInstrument(name: string): Instrument {
-  const found = PRESETS.find((p) => p.instrument.name === name);
+  const found = BUILT_IN_PRESETS.find((p) => p.instrument.name === name);
   if (!found) throw new Error(`Preset inexistente: ${name}`);
   return structuredClone(found.instrument);
 }

@@ -1,7 +1,9 @@
-import { beforeEach, expect, test } from 'vitest';
+import { afterEach, beforeEach, expect, test } from 'vitest';
 import { createNote, createPattern } from './factory';
+import { examplePack } from './fixtures/examplePack';
 import { MAX_KIT, addHit, canAddHit, nextHitPreset, removeHit } from './kit';
-import { findPreset } from './presets';
+import { packPresets } from './pack';
+import { BUILT_IN_PRESETS, findPreset, setPackPresets } from './presets';
 import { createStudioStore } from './store';
 
 let store: ReturnType<typeof createStudioStore>;
@@ -113,3 +115,26 @@ test('el último golpe no se puede quitar', () => {
   expect(dpcm().kit).toHaveLength(1);
   expect(store.getState().canUndo).toBe(false);
 });
+
+test('con un paquete instalado, «Añadir golpe» ofrece antes los incorporados y luego los del paquete', () => {
+  setPackPresets(packPresets(examplePack()));
+  try {
+    // Los incorporados van primero: lo que ofrecía antes sigue igual.
+    expect(nextHitPreset(noise())!.instrument.id).toBe('preset-chasquido');
+    // Con todos los de ruido incorporados en el kit, el siguiente es el del paquete.
+    const builtIn = BUILT_IN_PRESETS.filter((p) => p.category === 'bateria' && p.instrument.kind === 'noise');
+    const track = { ...noise(), kit: builtIn.map((p, i) => ({ id: `h${i}`, name: p.instrument.name, pitch: p.pitch, instrument: p.instrument })) };
+    expect(nextHitPreset(track)!.instrument.name).toBe('Escobilla');
+    // Y por su id, un golpe del paquete con sample se añade y la canción guarda el sample.
+    const bongo = findPreset('pack:sonidos-extra/bongo')!;
+    expect(addHit(dpcm().id, bongo.instrument.id, store)).toBe(1);
+    expect(dpcm().kit![1]!.instrument.sampleId).toBe(bongo.instrument.sampleId);
+    expect(song().samples).toEqual(bongo.samples);
+    store.getState().undo();
+    expect(song().samples).toEqual({});
+  } finally {
+    setPackPresets([]);
+  }
+});
+
+afterEach(() => setPackPresets([]));

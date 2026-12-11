@@ -1,7 +1,10 @@
 import { describe, expect, test } from 'vitest';
 import { createNote, createSong } from './factory';
-import { parseSong, serializeSong } from './file';
+import { bytesToBase64 } from './base64';
+import { MAX_SONG_SAMPLES, parseSong, serializeSong } from './file';
 import type { Song } from './types';
+
+const PACK_SAMPLE = bytesToBase64(new Uint8Array([0x55, 0xaa, 0x0f]));
 
 function sample(): Song {
   const song = createSong();
@@ -29,12 +32,13 @@ describe('parseSong', () => {
     expect(parseSong(serializeSong(song))).toEqual({ ok: true, song });
   });
 
-  test('JSON roto → damaged; version 3 → newer', () => {
+  test('JSON roto → damaged; version 4 → newer', () => {
     expect(parseSong('{"format":')).toEqual(DAMAGED);
     expect(parseSong('')).toEqual(DAMAGED);
-    expect(parseSong(broken((s) => (s.version = 3 as never)))).toEqual({ ok: false, reason: 'newer' });
+    expect(parseSong(broken((s) => (s.version = 4 as never)))).toEqual({ ok: false, reason: 'newer' });
     expect(parseSong(broken((s) => (s.version = 7.5 as never)))).toEqual({ ok: false, reason: 'newer' });
     expect(parseSong(broken((s) => (s.version = '2' as never)))).toEqual(DAMAGED);
+    expect(parseSong(broken((s) => (s.version = 1.5 as never)))).toEqual(DAMAGED);
     expect(parseSong(broken((s) => (s.version = 0 as never)))).toEqual(DAMAGED);
     expect(parseSong(broken((s) => (s.format = 'otro' as never)))).toEqual(DAMAGED);
   });
@@ -89,11 +93,11 @@ describe('parseSong', () => {
     expect(parseSong(broken(change))).toEqual(DAMAGED);
   });
 
-  test('la versión 2 guarda el volumen de cada pista en %', () => {
+  test('desde la versión 2 se guarda el volumen de cada pista en %', () => {
     const song = sample();
     song.tracks.forEach((track, i) => (track.volume = [100, 0, 37, 80, 5][i]!));
     const text = serializeSong(song);
-    expect(JSON.parse(text)).toMatchObject({ version: 2 });
+    expect(JSON.parse(text)).toMatchObject({ version: 3 });
     expect(parseSong(text)).toEqual({ ok: true, song });
   });
 
@@ -109,7 +113,7 @@ describe('parseSong', () => {
 
     test('se abren con el volumen al 100 %, que suena igual que antes', () => {
       const result = parseSong(v1([15, 15, 15, 15, 15]));
-      expect(result.ok && result.song.version).toBe(2);
+      expect(result.ok && result.song.version).toBe(3);
       expect(result.ok && result.song.tracks.map((t) => t.volume)).toEqual([100, 100, 100, 100, 100]);
       // Lo demás no cambia.
       expect(result).toEqual({ ok: true, song: base });
@@ -134,6 +138,59 @@ describe('parseSong', () => {
     const result = parseSong(text);
     expect(result).toEqual({ ok: true, song });
     expect(result.ok && serializeSong(result.song)).not.toContain('extra');
+  });
+
+  const rawCases: [string, (raw: Record<string, unknown>) => void][] = [
+    ['versión 3 sin samples', (raw) => delete raw.samples],
+    ['samples que no son un objeto', (raw) => (raw.samples = [])],
+    ['sample que no es texto', (raw) => (raw.samples = { x: 3 })],
+    ['sample que no es base64', (raw) => (raw.samples = { x: 'no es base64!' })],
+    ['sample vacío', (raw) => (raw.samples = { x: '' })],
+    ['sample de 4082 bytes', (raw) => (raw.samples = { x: bytesToBase64(new Uint8Array(4082)) })],
+    ['sample con id vacío', (raw) => (raw.samples = { '': PACK_SAMPLE })],
+  ];
+  test.each(rawCases)('%s → damaged', (_name, change) => {
+    const raw = JSON.parse(serializeSong(sample())) as Record<string, unknown>;
+    change(raw);
+    expect(parseSong(JSON.stringify(raw))).toEqual(DAMAGED);
+  });
+
+  test.each([1, 2])('una canción de la versión %i se abre como versión 3, sin samples propios', (version) => {
+    const song = sample();
+    const old = JSON.parse(serializeSong(song)) as { version: number; samples?: unknown; tracks: { volume: number }[] };
+    old.version = version;
+    // En la versión 1 el volumen iba de 0 a 15: 15 es el 100 % de ahora.
+    if (version === 1) old.tracks.forEach((track) => (track.volume = 15));
+    delete old.samples;
+    expect(parseSong(JSON.stringify(old))).toEqual({ ok: true, song });
+    // Aunque traiga «samples», antes de la versión 3 no existían: se ignoran.
+    old.samples = { x: PACK_SAMPLE };
+    expect(parseSong(JSON.stringify(old))).toEqual({ ok: true, song });
+  });
+
+  test('guarda los samples que usa la canción, y solo esos', () => {
+    const song = sample();
+    const dpcm = song.tracks[4]!.kit![0]!;
+    dpcm.instrument.sampleId = 'pack:p/golpe#1';
+    song.samples = { 'pack:p/golpe#1': PACK_SAMPLE, 'pack:p/viejo#2': PACK_SAMPLE };
+    const text = serializeSong(song);
+    expect(JSON.parse(text).version).toBe(3);
+    expect(JSON.parse(text).samples).toEqual({ 'pack:p/golpe#1': PACK_SAMPLE });
+    const parsed = parseSong(text);
+    expect(parsed.ok && parsed.song.samples).toEqual({ 'pack:p/golpe#1': PACK_SAMPLE });
+    // Un sample del límite justo, y uno usado por un instrumento propio de un patrón.
+    song.samples['pack:p/golpe#1'] = bytesToBase64(new Uint8Array(4081));
+    expect(parseSong(serializeSong(song)).ok).toBe(true);
+  });
+
+  test('admite un número limitado de samples', () => {
+    const song = sample();
+    const many = Object.fromEntries(Array.from({ length: MAX_SONG_SAMPLES + 1 }, (_, i) => [`s${i}`, PACK_SAMPLE]));
+    const raw = JSON.parse(serializeSong(song)) as Record<string, unknown>;
+    raw.samples = many;
+    expect(parseSong(JSON.stringify(raw))).toEqual(DAMAGED);
+    raw.samples = Object.fromEntries(Object.entries(many).slice(1));
+    expect(parseSong(JSON.stringify(raw)).ok).toBe(true);
   });
 
   test('un id "__proto__" en overrides no contamina nada', () => {

@@ -4,9 +4,20 @@ import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
 import { readTextFile } from '@tauri-apps/plugin-fs';
 import { es } from '../i18n/es';
-import { binaryTypeOf, FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
+import {
+  binaryTypeOf,
+  type FilePort,
+  hasExtension,
+  type Host,
+  type HostHooks,
+  type OpenedFile,
+  PACK_EXTENSION,
+  TEXT_TYPES,
+  type TextKind,
+} from './files';
 
-const SONG_FILTER = { name: es.file.pickerDescription, extensions: [FILE_EXTENSION] };
+const filterOf = (kind: TextKind) => ({ name: TEXT_TYPES[kind].description, extensions: [TEXT_TYPES[kind].extension] });
+const SONG_FILTER = filterOf('song');
 
 /** Nombre de archivo de una ruta, con `/` o `\`. */
 export function baseName(path: string): string {
@@ -39,7 +50,7 @@ async function inSpanish<T>(call: () => Promise<T>): Promise<T> {
   }
 }
 
-async function readSong(path: string): Promise<OpenedFile> {
+async function readText(path: string): Promise<OpenedFile> {
   return { name: baseName(path), text: await inSpanish(() => readTextFile(path)), handle: path };
 }
 
@@ -55,9 +66,9 @@ function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
 const files: FilePort = {
   binaryNeedsGesture: false,
 
-  async open() {
-    const path = await inSpanish(() => open({ multiple: false, directory: false, filters: [SONG_FILTER] }));
-    return path === null ? null : readSong(path);
+  async open(kind: TextKind = 'song') {
+    const path = await inSpanish(() => open({ multiple: false, directory: false, filters: [filterOf(kind)] }));
+    return path === null ? null : readText(path);
   },
 
   async save(text, name, handle) {
@@ -95,15 +106,15 @@ async function within(task: Promise<void>, ms: number): Promise<void> {
   }
 }
 
-/** Engancha el cierre de la ventana y las canciones que el sistema pide abrir. */
-function attach({ requestClose, beforeClose, openRequested, openFailed }: HostHooks): () => void {
+/** Engancha el cierre de la ventana, las canciones que el sistema pide abrir y los paquetes que se sueltan. */
+function attach({ requestClose, beforeClose, openRequested, openFailed, packsDropped, packDragging }: HostHooks): () => void {
   const disposers: Array<() => void> = [];
   let detached = false;
   const keep = (dispose: () => void) => (detached ? dispose() : void disposers.push(dispose));
 
   const openPath = async (path: string) => {
     try {
-      openRequested(await readSong(path));
+      openRequested(await readText(path));
     } catch (error) {
       openFailed(describeError(error));
     }
@@ -127,6 +138,33 @@ function attach({ requestClose, beforeClose, openRequested, openFailed }: HostHo
         // Un almacén roto no debe impedir cerrar.
       }
       await win.destroy();
+    })
+    .then(keep, () => {});
+
+  // Los archivos que se sueltan en la ventana los recibe Tauri, no la página: llegan sus rutas,
+  // que el plugin de archivos deja leer. Solo se toman los paquetes de sonidos.
+  const packs = (paths: string[]) => paths.filter((path) => hasExtension(path, PACK_EXTENSION));
+  const dropPacks = async (paths: string[]) => {
+    const files: OpenedFile[] = [];
+    for (const path of paths) {
+      try {
+        files.push(await readText(path));
+      } catch (error) {
+        openFailed(describeError(error));
+      }
+    }
+    if (files.length > 0) packsDropped?.(files);
+  };
+  win
+    .onDragDropEvent((event) => {
+      const { payload } = event;
+      if (payload.type === 'enter') packDragging?.(packs(payload.paths).length > 0);
+      else if (payload.type === 'leave') packDragging?.(false);
+      else if (payload.type === 'drop') {
+        packDragging?.(false);
+        const dropped = packs(payload.paths);
+        if (dropped.length > 0) void dropPacks(dropped);
+      }
     })
     .then(keep, () => {});
 

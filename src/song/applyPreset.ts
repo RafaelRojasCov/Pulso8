@@ -1,7 +1,7 @@
 import type { StoreApi } from 'zustand/vanilla';
 import { findPreset, type Preset } from './presets';
 import { type StudioState, useStudio } from './store';
-import type { Track } from './types';
+import type { Song, Track } from './types';
 
 /** Tipo de dato de un preset arrastrado desde la biblioteca; su valor es el id del preset. */
 export const PRESET_MIME = 'application/x-pulso8-preset';
@@ -9,6 +9,14 @@ export const PRESET_MIME = 'application/x-pulso8-preset';
 /** ¿Sirve este sonido para esta pista? Cada tipo de sonido va en su canal. */
 export function presetFits(preset: Preset, track: Pick<Track, 'kind'>): boolean {
   return preset.instrument.kind === track.kind;
+}
+
+/**
+ * Copia en la canción los samples que trae el sonido (los de un paquete): así suena igual en otro
+ * equipo y aunque se desinstale el paquete. Va dentro de la misma edición que pone el sonido.
+ */
+export function embedPresetSamples(song: Song, preset: Preset): void {
+  for (const [id, data] of Object.entries(preset.samples ?? {})) song.samples[id] = data;
 }
 
 interface ApplyOptions {
@@ -38,6 +46,7 @@ export function applyPreset(
     const row = hit ?? (trackId === state.selectedTrackId ? state.selectedHit : 0);
     if (!Number.isInteger(row) || row < 0 || row >= track.kit.length) return false;
     state.edit((song) => {
+      embedPresetSamples(song, preset);
       const target = song.tracks.find((t) => t.id === trackId)!.kit![row]!;
       target.name = preset.instrument.name;
       target.pitch = preset.pitch;
@@ -48,6 +57,7 @@ export function applyPreset(
 
   const patternId = state.selectedPatternId;
   state.edit((song) => {
+    embedPresetSamples(song, preset);
     if (onlyThisPattern) {
       song.patterns.find((p) => p.id === patternId)!.overrides[trackId] = instrument;
     } else {

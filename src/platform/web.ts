@@ -1,5 +1,4 @@
-import { es } from '../i18n/es';
-import { binaryTypeOf, FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
+import { binaryTypeOf, type FilePort, type Host, type HostHooks, type OpenedFile, TEXT_TYPES, type TextKind } from './files';
 
 /** Lo que se usa de File System Access (no está en los tipos de TypeScript). */
 interface Writable {
@@ -22,9 +21,11 @@ type FsWindow = Window & {
   showSaveFilePicker?: (options?: PickerOptions) => Promise<FileHandle>;
 };
 
-const SONG_TYPES = [
-  { description: es.file.pickerDescription, accept: { 'application/json': [`.${FILE_EXTENSION}`] } },
+/** Lo que ofrece el selector para abrir o guardar cada tipo de archivo de texto. */
+const pickerTypes = (kind: TextKind) => [
+  { description: TEXT_TYPES[kind].description, accept: { 'application/json': [`.${TEXT_TYPES[kind].extension}`] } },
 ];
+const SONG_TYPES = pickerTypes('song');
 
 /** Lo que `save` devuelve cuando solo se pudo descargar: no hay dónde volver a escribir. */
 const DOWNLOAD = Object.freeze({ download: true });
@@ -54,11 +55,11 @@ function download(win: Window, data: BlobPart, name: string, type: string): void
 }
 
 /** Sin File System Access: un campo de archivo, con detección de «Cancelar». */
-function pickWithInput(win: Window): Promise<File | null> {
+function pickWithInput(win: Window, extension: string): Promise<File | null> {
   return new Promise((resolve) => {
     const input = win.document.createElement('input');
     input.type = 'file';
-    input.accept = `.${FILE_EXTENSION}`;
+    input.accept = `.${extension}`;
     input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
     input.addEventListener('cancel', () => resolve(null), { once: true });
     input.click();
@@ -69,11 +70,11 @@ export function createWebHost(win: FsWindow = window): Host {
   const files: FilePort = {
     binaryNeedsGesture: true,
 
-    async open(): Promise<OpenedFile | null> {
+    async open(kind: TextKind = 'song'): Promise<OpenedFile | null> {
       if (win.showOpenFilePicker) {
         let handle: FileHandle | undefined;
         try {
-          [handle] = await win.showOpenFilePicker({ multiple: false, types: SONG_TYPES });
+          [handle] = await win.showOpenFilePicker({ multiple: false, types: pickerTypes(kind) });
         } catch (error) {
           if (isAbort(error)) return null;
           throw error;
@@ -82,7 +83,7 @@ export function createWebHost(win: FsWindow = window): Host {
         const file = await handle.getFile();
         return { name: file.name, text: await file.text(), handle };
       }
-      const file = await pickWithInput(win);
+      const file = await pickWithInput(win, TEXT_TYPES[kind].extension);
       return file ? { name: file.name, text: await file.text(), handle: DOWNLOAD } : null;
     },
 

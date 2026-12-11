@@ -79,6 +79,7 @@ interface Inputs {
   patternId: string;
   loop: boolean;
   audition: Instrument | undefined;
+  auditionSamples: Record<string, string> | undefined;
 }
 
 function sameWords(a: Int32Array, b: Int32Array): boolean {
@@ -94,6 +95,8 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
   }));
   const frameListeners = new Set<(frame: PlayerFrame) => void>();
   let audition: Instrument | undefined;
+  /** Samples que trae el sonido que se escucha (uno de un paquete aún no puesto en la canción). */
+  let auditionSamples: Record<string, string> | undefined;
   let inputs: Inputs | null = null;
   /** Lo último enviado al motor: los índices de instrumento salen de aquí. */
   let loaded: Compiled | null = null;
@@ -160,11 +163,12 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
       inputs.song === song &&
       inputs.patternId === patternId &&
       inputs.loop === loop &&
-      inputs.audition === audition;
+      inputs.audition === audition &&
+      inputs.auditionSamples === auditionSamples;
     if (loaded && same) return loaded;
-    const compiled = compilePattern(song, patternId, { audition, loop });
+    const compiled = compilePattern(song, patternId, { audition, auditionSamples, loop });
     const changed = !loaded || !sameWords(compiled.words, loaded.words);
-    inputs = { song, patternId, loop, audition };
+    inputs = { song, patternId, loop, audition, auditionSamples };
     loaded = compiled;
     // Lo último: `load` puede avisar de un fallo en el acto y olvidar lo recién anotado.
     if (changed) player.load(compiled.words);
@@ -278,18 +282,26 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
 
     /**
      * Toca una nota suelta hasta `previewOff`. En batería, `pitch` es la fila del kit.
-     * Con `instrument` suena ese sonido, aunque no esté en la canción, y `pitch` es la altura del chip.
+     * Con `instrument` suena ese sonido, aunque no esté en la canción, y `pitch` es la altura del chip;
+     * `samples` son los que trae ese sonido, si es de un paquete.
      */
     preview(
       trackId: string,
       pitch: number,
-      { velocity = 15, instrument }: { velocity?: number; instrument?: Instrument } = {},
+      {
+        velocity = 15,
+        instrument,
+        samples,
+      }: { velocity?: number; instrument?: Instrument; samples?: Record<string, string> } = {},
     ): void {
       const { tracks } = studio.getState().song;
       const index = tracks.findIndex((t) => t.id === trackId);
       const track = tracks[index];
       if (!track || !hasGesture()) return;
-      if (instrument) audition = instrument;
+      if (instrument) {
+        audition = instrument;
+        auditionSamples = samples;
+      }
       const compiled = sync();
       let sound = compiled.trackInstrument[index]!;
       let chipPitch = pitch;

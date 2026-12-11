@@ -1,12 +1,15 @@
 // @vitest-environment happy-dom
 import { MotionGlobalConfig } from 'motion/react';
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, beforeEach, expect, test, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test, vi } from 'vitest';
 import { es } from '../i18n/es';
 import { PRESET_MIME } from '../song/applyPreset';
 import { createSong } from '../song/factory';
-import { PRESETS, findPreset } from '../song/presets';
+import { examplePackText } from '../song/fixtures/examplePack';
+import { BUILT_IN_PRESETS, findPreset } from '../song/presets';
 import { useStudio } from '../song/store';
+import { useFileUi } from './fileUi';
+import { packLibrary } from './packActions';
 import { attachShortcuts } from './useShortcuts';
 
 const sound = vi.hoisted(() => ({ preview: vi.fn(), previewOff: vi.fn() }));
@@ -17,7 +20,7 @@ const { SoundLibrary } = await import('./SoundLibrary');
 
 const studio = () => useStudio.getState();
 const item = (name: string) => screen.getByRole('button', { name });
-const preset = (name: string) => PRESETS.find((p) => p.instrument.name === name)!;
+const preset = (name: string) => BUILT_IN_PRESETS.find((p) => p.instrument.name === name)!;
 
 beforeEach(() => {
   vi.useFakeTimers();
@@ -25,16 +28,18 @@ beforeEach(() => {
   studio().replaceSong(createSong());
   render(<SoundLibrary />);
 });
-afterEach(() => {
+afterEach(async () => {
   cleanup();
   vi.useRealTimers();
+  for (const pack of packLibrary.store.getState().packs) await packLibrary.uninstall(pack.id);
+  useFileUi.setState({ message: null });
 });
 
 test('muestra las categorías y todos los presets', () => {
   for (const name of Object.values(es.sounds.categories)) {
     expect(screen.getByRole('heading', { name })).toBeTruthy();
   }
-  for (const p of PRESETS) expect(item(p.instrument.name)).toBeTruthy();
+  for (const p of BUILT_IN_PRESETS) expect(item(p.instrument.name)).toBeTruthy();
   expect(screen.getByRole('complementary', { name: es.sounds.title })).toBeTruthy();
 });
 
@@ -172,7 +177,7 @@ test('en batería aplica al golpe seleccionado', () => {
 });
 
 test('las flechas, Inicio y Fin mueven el foco; solo uno está en el orden de tabulación', () => {
-  const buttons = PRESETS.map((p) => item(p.instrument.name));
+  const buttons = BUILT_IN_PRESETS.map((p) => item(p.instrument.name));
   expect(buttons.filter((b) => b.tabIndex === 0)).toHaveLength(1);
   buttons[0]!.focus();
   fireEvent.keyDown(buttons[0]!, { key: 'ArrowDown' });
@@ -223,7 +228,7 @@ test('si el dueño pierde el foco mientras suena, se apaga', () => {
 test('la batería se reparte en apartados con título, y cada sonido está en su apartado', () => {
   for (const [key, title] of Object.entries(es.sounds.groups)) {
     const list = screen.getByRole('list', { name: title });
-    const expected = PRESETS.filter((p) => p.group === key).map((p) => p.instrument.name);
+    const expected = BUILT_IN_PRESETS.filter((p) => p.group === key).map((p) => p.instrument.name);
     expect(expected.length, key).toBeGreaterThan(0);
     expect(within(list).getAllByRole('button', { name: (n) => expected.includes(n) }).length, key).toBe(expected.length);
   }
@@ -245,4 +250,108 @@ test('un golpe nuevo de samples se escucha en la pista de samples', () => {
   fireEvent.pointerDown(item('Cencerro'));
   expect(sound.preview.mock.calls.at(-1)![0]).toBe(studio().song.tracks[4]!.id);
   expect(sound.preview.mock.calls.at(-1)![1]).toBe(preset('Cencerro').pitch);
+});
+
+describe('paquetes de sonidos', () => {
+  const install = () => act(async () => void (await packLibrary.install(examplePackText(), 'sonidos-extra.pulso8pack')));
+
+  test('sus sonidos salen en su categoría y apartado, con la marca del paquete', async () => {
+    vi.useRealTimers();
+    expect(screen.queryByRole('button', { name: 'Bongó' })).toBeNull();
+    await install();
+    const bongo = item('Bongó');
+    expect(bongo.getAttribute('aria-description')).toContain(es.sounds.fromPack('Sonidos extra'));
+    expect(bongo.querySelector('[data-pack="sonidos-extra"]')).not.toBeNull();
+    // Los incorporados no llevan marca.
+    expect(item('Bombo').querySelector('[data-pack]')).toBeNull();
+    expect(item('Héroe').getAttribute('aria-description')).toBeNull();
+    // Uno del paquete que cabe en la pista elegida solo lleva la marca.
+    expect(item('Campanilla').getAttribute('aria-description')).toBe(es.sounds.fromPack('Sonidos extra'));
+    const percussion = screen.getByRole('list', { name: es.sounds.groups.percusion! });
+    expect(within(percussion).getByRole('button', { name: 'Bongó' })).toBeTruthy();
+    const effects = screen.getByRole('region', { name: es.sounds.categories.efectos });
+    expect(within(effects).getByRole('button', { name: 'Vida extra' })).toBeTruthy();
+    // Detrás de los incorporados: el último de los efectos es el del paquete.
+    expect(within(effects).getAllByRole('button', { name: (n) => !n.startsWith('Usar') }).at(-1)!.textContent).toBe('Vida extra');
+  });
+
+  test('se escuchan con su sample, se ponen con doble clic y se arrastran igual que los incorporados', async () => {
+    vi.useRealTimers();
+    await install();
+    const bongo = findPreset('pack:sonidos-extra/bongo')!;
+    fireEvent.pointerDown(item('Bongó'));
+    expect(sound.preview).toHaveBeenLastCalledWith(studio().song.tracks[4]!.id, 15, {
+      instrument: bongo.instrument,
+      samples: bongo.samples,
+    });
+    fireEvent.pointerUp(item('Bongó'));
+
+    act(() => studio().selectTrack(studio().song.tracks[4]!.id));
+    fireEvent.doubleClick(item('Bongó'));
+    expect(studio().song.tracks[4]!.kit![0]!.name).toBe('Bongó');
+    expect(studio().song.samples).toEqual(bongo.samples);
+    expect(item('Bongó').getAttribute('aria-current')).toBe('true');
+
+    const data = new Map<string, string>();
+    fireEvent.dragStart(item('Campanilla'), {
+      dataTransfer: { setData: (k: string, v: string) => data.set(k, v), effectAllowed: '' },
+    });
+    expect(data.get(PRESET_MIME)).toBe('pack:sonidos-extra/campanilla');
+  });
+
+  test('al desinstalar, sus sonidos salen de la biblioteca y la canción no cambia', async () => {
+    vi.useRealTimers();
+    await install();
+    act(() => studio().selectTrack(studio().song.tracks[4]!.id));
+    fireEvent.doubleClick(item('Bongó'));
+    const song = studio().song;
+    await act(async () => void (await packLibrary.uninstall('sonidos-extra')));
+    expect(screen.queryByRole('button', { name: 'Bongó' })).toBeNull();
+    expect(studio().song).toBe(song);
+  });
+
+  test('arrastrar un .pulso8pack sobre la biblioteca lo instala', async () => {
+    vi.useRealTimers();
+    const library = screen.getByRole('complementary', { name: es.sounds.title });
+    const file = new File([examplePackText()], 'sonidos-extra.pulso8pack', { type: 'application/json' });
+    const dataTransfer = { types: ['Files'], files: [file], dropEffect: 'none' };
+    fireEvent.dragOver(library, { dataTransfer });
+    expect(screen.getByText(es.packs.dropHere)).toBeTruthy();
+    await act(async () => {
+      fireEvent.drop(library, { dataTransfer });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(screen.queryByText(es.packs.dropHere)).toBeNull();
+    expect(item('Bongó')).toBeTruthy();
+    expect(useFileUi.getState().message).toContain(es.packs.installed('Sonidos extra', '1.0', '6 sonidos'));
+  });
+
+  test('soltar otro archivo, aunque sea fuera de la biblioteca, no instala nada y dice por qué', async () => {
+    vi.useRealTimers();
+    const file = new File(['{}'], 'foto.png');
+    await act(async () => {
+      fireEvent.drop(document.body, { dataTransfer: { types: ['Files'], files: [file] } });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(useFileUi.getState().message).toBe(es.packs.notAPackFile('foto.png'));
+    expect(packLibrary.store.getState().packs).toEqual([]);
+  });
+
+  test('un paquete inválido soltado no se instala y el aviso dice por qué', async () => {
+    vi.useRealTimers();
+    const library = screen.getByRole('complementary', { name: es.sounds.title });
+    const file = new File(['{"format":"pulso8pack","formatVersion":1}'], 'malo.pulso8pack');
+    await act(async () => {
+      fireEvent.drop(library, { dataTransfer: { types: ['Files'], files: [file] } });
+      await new Promise((resolve) => setTimeout(resolve, 20));
+    });
+    expect(useFileUi.getState().message).toBe(
+      es.packs.invalid('malo.pulso8pack', es.packs.errors.inPack(es.packs.errors.missing('id'))),
+    );
+  });
+
+  test('la biblioteca tiene el botón para instalar y el de los paquetes', () => {
+    expect(screen.getByRole('button', { name: es.packs.install })).toBeTruthy();
+    expect(screen.getByRole('button', { name: es.packs.manage })).toBeTruthy();
+  });
 });

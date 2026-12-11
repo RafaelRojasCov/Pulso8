@@ -1,7 +1,20 @@
 import { es } from '../i18n/es';
 
 export const FILE_EXTENSION = 'pulso8';
+export const PACK_EXTENSION = 'pulso8pack';
 export const WAV_EXTENSION = 'wav';
+
+/** Los archivos de texto que se abren: canciones y paquetes de sonidos. */
+export type TextKind = 'song' | 'pack';
+export const TEXT_TYPES: Record<TextKind, { extension: string; description: string }> = {
+  song: { extension: FILE_EXTENSION, description: es.file.pickerDescription },
+  pack: { extension: PACK_EXTENSION, description: es.packs.pickerDescription },
+};
+
+/** ¿Tiene el nombre esa extensión? Sin distinguir mayúsculas. */
+export function hasExtension(name: string, extension: string): boolean {
+  return name.toLowerCase().endsWith(`.${extension}`);
+}
 
 /** Cómo se presenta cada tipo de archivo binario en los selectores y las descargas. */
 export const BINARY_TYPES: Record<string, { mime: string; description: string }> = {
@@ -24,7 +37,8 @@ export interface OpenedFile {
 }
 
 export interface FilePort {
-  open(): Promise<OpenedFile | null>;
+  /** Pide un archivo de ese tipo (por omisión, una canción); null si se canceló. */
+  open(kind?: TextKind): Promise<OpenedFile | null>;
   /** Con `handle` escribe ahí sin preguntar; sin él pide dónde. Devuelve el handle, o null si se canceló. */
   save(text: string, name: string, handle?: unknown): Promise<unknown | null>;
   /** false si se canceló. */
@@ -47,6 +61,13 @@ export interface HostHooks {
   openRequested(file: OpenedFile): void;
   /** No se pudo leer el archivo que se pidió abrir desde fuera. */
   openFailed(reason: string): void;
+  /**
+   * Se soltaron paquetes de sonidos sobre la ventana, ya leídos. Solo en el escritorio: en el
+   * navegador, soltar un archivo llega a la página como un evento normal.
+   */
+  packsDropped?(files: OpenedFile[]): void;
+  /** Se está arrastrando (o se dejó de arrastrar) un paquete de sonidos sobre la ventana. */
+  packDragging?(active: boolean): void;
 }
 
 export interface Host {

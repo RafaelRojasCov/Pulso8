@@ -387,6 +387,19 @@ describe('escuchar', () => {
     expect(player.loads).toHaveLength(2);
   });
 
+  test('un sonido de paquete se escucha con el sample que trae', () => {
+    const { player, playback, s } = setup();
+    const dpcm = s().song.tracks[4]!;
+    const sound = createInstrument('Bongó', 'dpcm', { sampleId: 'pack:p/bongo#1' });
+    const samples = { 'pack:p/bongo#1': 'AQID' };
+    playback.preview(dpcm.id, 15, { instrument: sound, samples });
+    const expected = compilePattern(s().song, s().selectedPatternId, { audition: sound, auditionSamples: samples });
+    expect(player.loads.at(-1)).toEqual(expected.words);
+    // Lleva el sample: sin él, el bloque sería distinto.
+    expect(expected.words).not.toEqual(compilePattern(s().song, s().selectedPatternId, { audition: sound }).words);
+    expect(player.previews.at(-1)).toEqual([4, expected.auditionIndex, 15, 15]);
+  });
+
   test('el índice sigue a la canción cargada', () => {
     const { player, playback, s } = setup();
     const lead = s().song.tracks[0]!;

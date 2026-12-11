@@ -1,10 +1,12 @@
-import { beforeEach, describe, expect, test } from 'vitest';
+import { afterEach, beforeEach, describe, expect, test } from 'vitest';
 import { PRESET_MIME, applyPreset, presetFits } from './applyPreset';
 import { createPattern } from './factory';
-import { PRESETS, sameSound } from './presets';
+import { examplePack } from './fixtures/examplePack';
+import { packPresets } from './pack';
+import { BUILT_IN_PRESETS, sameSound, setPackPresets } from './presets';
 import { createStudioStore } from './store';
 
-const preset = (name: string) => PRESETS.find((p) => p.instrument.name === name)!;
+const preset = (name: string) => BUILT_IN_PRESETS.find((p) => p.instrument.name === name)!;
 let store: ReturnType<typeof createStudioStore>;
 const song = () => store.getState().song;
 const ids = () => song().tracks.map((t) => t.id);
@@ -94,5 +96,32 @@ describe('applyPreset', () => {
     const dpcm = ids()[4]!;
     applyPreset(preset('Tom').instrument.id, { trackId: dpcm }, store);
     expect(song().tracks[4]!.kit![0]!.instrument.sampleId).toBe('tom');
+  });
+});
+
+describe('sonidos de paquetes', () => {
+  const pack = () => packPresets(examplePack());
+  beforeEach(() => setPackPresets(pack()));
+  afterEach(() => setPackPresets([]));
+
+  test('se ponen por su id y la canción se queda con una copia de su sample, en un solo paso', () => {
+    const bongo = pack().find((p) => p.instrument.name === 'Bongó')!;
+    const sampleId = bongo.instrument.sampleId!;
+    const dpcm = ids()[4]!;
+    expect(applyPreset(bongo.instrument.id, { trackId: dpcm }, store)).toBe(true);
+    const hit = song().tracks[4]!.kit![0]!;
+    expect(hit).toMatchObject({ name: 'Bongó', pitch: bongo.pitch });
+    expect(hit.instrument.sampleId).toBe(sampleId);
+    expect(song().samples).toEqual(bongo.samples);
+    store.getState().undo();
+    expect(song().tracks[4]!.kit![0]!.name).toBe('Bombo');
+    expect(song().samples).toEqual({});
+  });
+
+  test('un sonido sin sample no añade nada a la canción', () => {
+    const campanilla = pack().find((p) => p.instrument.name === 'Campanilla')!;
+    expect(applyPreset(campanilla.instrument.id, { trackId: ids()[0]!, onlyThisPattern: true }, store)).toBe(true);
+    expect(sameSound(song().patterns[0]!.overrides[ids()[0]!]!, campanilla.instrument)).toBe(true);
+    expect(song().samples).toEqual({});
   });
 });

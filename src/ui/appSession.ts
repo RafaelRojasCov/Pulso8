@@ -8,6 +8,7 @@ import { MAX_NOTES_PER_PATTERN } from '../song/file';
 import { studioHooks, useStudio } from '../song/store';
 import { commitEdits } from './commitEdits';
 import { fileUi } from './fileUi';
+import { installPackFiles, usePackDrag } from './packActions';
 
 let hostLoading: Promise<Host> | null = null;
 let loadedHost: Host | null = null;
@@ -19,7 +20,7 @@ const host = () =>
 
 /** Los archivos de la plataforma, que se carga la primera vez que hace falta. */
 export const files: FilePort = {
-  open: async () => (await host()).files.open(),
+  open: async (kind) => (await host()).files.open(kind),
   save: async (text, name, handle) => (await host()).files.save(text, name, handle),
   saveBinary: async (bytes, name) => (await host()).files.saveBinary(bytes, name),
   // Mientras no se sepa la plataforma, lo prudente: que haga falta un clic.
@@ -82,5 +83,7 @@ export async function attachHost(): Promise<void> {
     },
     openRequested: (file) => void session.openFile(file),
     openFailed: (reason) => fileUi.notify(es.file.openFailedAny(reason)),
+    packsDropped: (dropped) => void installPackFiles(dropped).then((messages) => fileUi.notify(messages.join(' '))),
+    packDragging: (dragging) => usePackDrag.setState({ dragging }),
   });
 }

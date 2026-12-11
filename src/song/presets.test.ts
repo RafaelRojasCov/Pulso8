@@ -3,7 +3,9 @@ import { describe, expect, test } from 'vitest';
 import { createEngine } from '../audio/wasm';
 import { compilePattern } from './compile';
 import { createNote, createSong } from './factory';
-import { BUILT_IN_PRESETS, DRUM_GROUPS, PRESETS, findPreset, sameSound } from './presets';
+import { BUILT_IN_PRESETS, DRUM_GROUPS, findPreset, libraryPresets, sameSound } from './presets';
+
+const PRESETS = BUILT_IN_PRESETS;
 import { parseSong, serializeSong } from './file';
 import { SAMPLES } from './samples';
 import { isDrumKind, type Macro } from './types';
@@ -51,8 +53,8 @@ describe('presets', () => {
     }
   });
 
-  test('los incorporados son el registro de la biblioteca', () => {
-    expect(PRESETS).toEqual(BUILT_IN_PRESETS);
+  test('sin paquetes, la biblioteca son los incorporados', () => {
+    expect(libraryPresets()).toBe(BUILT_IN_PRESETS);
   });
 
   test('hay 20 golpes nuevos, después de los de siempre y con nombres en español', () => {

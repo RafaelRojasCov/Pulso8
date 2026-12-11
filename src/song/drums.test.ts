@@ -3,7 +3,7 @@ import { beforeAll, describe, expect, test } from 'vitest';
 import { createEngine } from '../audio/wasm';
 import { compilePattern } from './compile';
 import { createNote, createSong } from './factory';
-import { PRESETS, type Preset } from './presets';
+import { BUILT_IN_PRESETS, type Preset } from './presets';
 import { isDrumKind } from './types';
 
 /**
@@ -133,7 +133,7 @@ async function measure(preset: Preset): Promise<Measure> {
   };
 }
 
-const drums = PRESETS.filter((p) => isDrumKind(p.instrument.kind) || p.instrument.sampleId);
+const drums = BUILT_IN_PRESETS.filter((p) => isDrumKind(p.instrument.kind) || p.instrument.sampleId);
 const results = new Map<string, Measure>();
 
 /** Los sonidos de siempre: no se tocan, y no se les pide ser distintos entre sí. */

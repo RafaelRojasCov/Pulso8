@@ -3,7 +3,7 @@ import { describe, expect, test } from 'vitest';
 import { createEngine } from '../audio/wasm';
 import { compilePattern } from './compile';
 import { demoSong } from './demo';
-import { PRESETS } from './presets';
+import { BUILT_IN_PRESETS } from './presets';
 import { TICKS_PER_STEP } from './types';
 
 const wasm = readFileSync(new URL('../../public/pulso8.wasm', import.meta.url));
@@ -24,7 +24,7 @@ describe('demoSong «Bosque»', () => {
   test('usa las 5 pistas y presets de la biblioteca', () => {
     for (let t = 0; t < 5; t++) expect(notesOf(t).length).toBeGreaterThan(0);
     expect(song.tracks[0]!.instrument!.name).toBe('Héroe');
-    const names = new Set(PRESETS.map((p) => p.instrument.name));
+    const names = new Set(BUILT_IN_PRESETS.map((p) => p.instrument.name));
     expect(names.has(song.tracks[1]!.instrument!.name)).toBe(true);
     expect(song.tracks[2]!.instrument!.name).toBe('Bajo redondo');
     expect(song.tracks[3]!.kit!.map((h) => h.name)).toEqual(['Caja de ruido', 'Hi-hat']);

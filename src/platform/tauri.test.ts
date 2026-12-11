@@ -4,6 +4,7 @@ const mocks = vi.hoisted(() => {
   const state = {
     closeHandler: null as null | ((event: { preventDefault(): void }) => Promise<void>),
     listener: null as null | ((event: { payload: string }) => void),
+    dragDrop: null as null | ((event: { payload: unknown }) => void),
     ready: null as string | null,
   };
   return {
@@ -30,6 +31,10 @@ vi.mock('@tauri-apps/api/window', () => ({
     destroy: mocks.destroy,
     onCloseRequested: async (handler: never) => {
       mocks.state.closeHandler = handler;
+      return () => {};
+    },
+    onDragDropEvent: async (handler: never) => {
+      mocks.state.dragDrop = handler;
       return () => {};
     },
   }),
@@ -64,6 +69,15 @@ describe('archivos', () => {
     const opened = await createTauriHost().files.open();
     expect(opened).toEqual({ name: 'Bosque.pulso8', text: '{}', handle: '/música/Bosque.pulso8' });
     expect(mocks.open).toHaveBeenCalledWith(expect.objectContaining({ multiple: false, directory: false }));
+  });
+
+  test('abrir un paquete filtra por .pulso8pack', async () => {
+    mocks.open.mockResolvedValue('/x/extra.pulso8pack');
+    mocks.readTextFile.mockResolvedValue('{}');
+    expect(await createTauriHost().files.open('pack')).toEqual({ name: 'extra.pulso8pack', text: '{}', handle: '/x/extra.pulso8pack' });
+    expect(mocks.open).toHaveBeenCalledWith(
+      expect.objectContaining({ filters: [{ name: 'Paquete de sonidos de Pulso8', extensions: ['pulso8pack'] }] }),
+    );
   });
 
   test('abrir con cancelar da null', async () => {
@@ -271,5 +285,50 @@ describe('abrir desde el sistema', () => {
     await flush();
     expect(hooks.openRequested).not.toHaveBeenCalled();
     expect(hooks.openFailed).toHaveBeenCalledWith(es.file.systemError('ruta no permitida'));
+  });
+});
+
+describe('arrastrar paquetes a la ventana', () => {
+  const drag = (payload: unknown) => mocks.state.dragDrop!({ payload });
+
+  test('mientras se arrastra un .pulso8pack lo dice, y al soltarlo lo entrega leído', async () => {
+    mocks.readTextFile.mockImplementation(async (path: string) => `texto de ${path}`);
+    const hooks = attach({ packsDropped: vi.fn(), packDragging: vi.fn() });
+    await flush();
+    drag({ type: 'enter', paths: ['/x/extra.pulso8pack', '/x/foto.png'], position: { x: 1, y: 1 } });
+    expect(hooks.packDragging).toHaveBeenLastCalledWith(true);
+    drag({ type: 'drop', paths: ['/x/extra.pulso8pack', '/x/foto.png', '/x/OTRO.PULSO8PACK'], position: { x: 1, y: 1 } });
+    expect(hooks.packDragging).toHaveBeenLastCalledWith(false);
+    await flush();
+    expect(hooks.packsDropped).toHaveBeenCalledWith([
+      { name: 'extra.pulso8pack', text: 'texto de /x/extra.pulso8pack', handle: '/x/extra.pulso8pack' },
+      { name: 'OTRO.PULSO8PACK', text: 'texto de /x/OTRO.PULSO8PACK', handle: '/x/OTRO.PULSO8PACK' },
+    ]);
+  });
+
+  test('otros archivos no cuentan, y salir de la ventana lo apaga', async () => {
+    const hooks = attach({ packsDropped: vi.fn(), packDragging: vi.fn() });
+    await flush();
+    drag({ type: 'enter', paths: ['/x/a.pulso8'], position: { x: 1, y: 1 } });
+    expect(hooks.packDragging).toHaveBeenLastCalledWith(false);
+    drag({ type: 'enter', paths: ['/x/b.pulso8pack'], position: { x: 1, y: 1 } });
+    drag({ type: 'leave' });
+    expect(hooks.packDragging).toHaveBeenLastCalledWith(false);
+    drag({ type: 'drop', paths: ['/x/a.pulso8'], position: { x: 1, y: 1 } });
+    await flush();
+    expect(hooks.packsDropped).not.toHaveBeenCalled();
+  });
+
+  test('si uno no se puede leer, lo dice y entrega los demás', async () => {
+    mocks.readTextFile.mockImplementation(async (path: string) => {
+      if (path.includes('roto')) throw 'sin permiso';
+      return '{}';
+    });
+    const hooks = attach({ packsDropped: vi.fn(), packDragging: vi.fn() });
+    await flush();
+    drag({ type: 'drop', paths: ['/x/roto.pulso8pack', '/x/bien.pulso8pack'], position: { x: 1, y: 1 } });
+    await flush();
+    expect(hooks.openFailed).toHaveBeenCalledWith(es.file.systemError('sin permiso'));
+    expect(hooks.packsDropped).toHaveBeenCalledWith([{ name: 'bien.pulso8pack', text: '{}', handle: '/x/bien.pulso8pack' }]);
   });
 });

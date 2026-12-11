@@ -10,6 +10,7 @@ import type {
   TrackKind,
 } from './types';
 import { MAX_VOLUME } from './types';
+import { base64ToBytes } from './base64';
 
 const SCALE_KINDS: readonly ScaleKind[] = [
   'major',
@@ -22,8 +23,11 @@ const SCALE_KINDS: readonly ScaleKind[] = [
   'chromatic',
 ];
 const TRACK_KINDS: readonly TrackKind[] = ['pulse', 'pulse', 'triangle', 'noise', 'dpcm'];
-/** Versión que se escribe. La 1 se abre y se convierte. */
-const VERSION = 2;
+/**
+ * Versión que se escribe. Las anteriores se abren y se convierten: la 1 tenía el volumen de pista
+ * de 0 a 15, y la 1 y la 2 no tenían `samples` (todos los samples eran los de Pulso8).
+ */
+export const VERSION = 3;
 /** En la versión 1, el volumen de pista iba de 0 a 15 (siempre 15: no había con qué cambiarlo). */
 const V1_MAX_VOLUME = 15;
 const MAX_STEPS = 32;
@@ -31,9 +35,30 @@ const MAX_STEPS = 32;
 export const MAX_NOTES_PER_PATTERN = 8192;
 export const MAX_PATTERNS = 128;
 export const MAX_KIT = 8;
+/** Samples propios de una canción: de sobra para los dos kits y los instrumentos de los patrones. */
+export const MAX_SONG_SAMPLES = 64;
+/** Lo que el chip puede leer de un sample (`SAMPLE_CAPACITY` en dpcm.rs). */
+const MAX_SAMPLE_BYTES = 4081;
 
+/** Todos los `sampleId` que usa la canción: pistas, kits e instrumentos propios de los patrones. */
+export function usedSampleIds(song: Song): Set<string> {
+  const ids = new Set<string>();
+  const add = (instrument: Instrument | null) => {
+    if (instrument?.sampleId !== undefined) ids.add(instrument.sampleId);
+  };
+  for (const track of song.tracks) {
+    add(track.instrument);
+    for (const hit of track.kit ?? []) add(hit.instrument);
+  }
+  for (const pattern of song.patterns) Object.values(pattern.overrides).forEach(add);
+  return ids;
+}
+
+/** La canción como archivo. Solo lleva los samples que usa: los que se dejaron de usar se quedan fuera. */
 export function serializeSong(song: Song): string {
-  return JSON.stringify(song);
+  const used = usedSampleIds(song);
+  const samples = Object.fromEntries(Object.entries(song.samples ?? {}).filter(([id]) => used.has(id)));
+  return JSON.stringify({ ...song, samples });
 }
 
 export type ParseResult = { ok: true; song: Song } | { ok: false; reason: 'damaged' | 'newer' };
@@ -179,6 +204,18 @@ function patterns(value: unknown, song: Track[]): Pattern[] {
   });
 }
 
+function samples(value: unknown): Record<string, string> {
+  const entries = Object.entries(record(value));
+  if (entries.length > MAX_SONG_SAMPLES) fail();
+  return Object.fromEntries(
+    entries.map(([id, data]) => {
+      const bytes = base64ToBytes(text(data));
+      if (id === '' || bytes === null || bytes.length < 1 || bytes.length > MAX_SAMPLE_BYTES) fail();
+      return [id, data as string];
+    }),
+  );
+}
+
 function song(raw: Raw, version: number): Song {
   const scale = record(raw.scale);
   if (!SCALE_KINDS.includes(scale.kind as ScaleKind)) fail();
@@ -196,6 +233,8 @@ function song(raw: Raw, version: number): Song {
     output: raw.output,
     tracks: parsedTracks,
     patterns: patterns(raw.patterns, parsedTracks),
+    // La versión 1 no tenía samples propios: todos eran los de Pulso8.
+    samples: version < 3 ? {} : samples(raw.samples),
   };
 }
 
@@ -206,7 +245,7 @@ export function parseSong(source: string): ParseResult {
     const top = record(raw);
     if (top.format !== 'pulso8') return { ok: false, reason: 'damaged' };
     if (typeof top.version === 'number' && top.version > VERSION) return { ok: false, reason: 'newer' };
-    if (top.version !== 1 && top.version !== VERSION) return { ok: false, reason: 'damaged' };
+    if (top.version !== 1 && top.version !== 2 && top.version !== VERSION) return { ok: false, reason: 'damaged' };
     return { ok: true, song: song(top, top.version) };
   } catch {
     return { ok: false, reason: 'damaged' };

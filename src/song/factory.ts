@@ -1,3 +1,4 @@
+import { PRESETS, presetInstrument } from './presets';
 import type { DrumHit, Instrument, Macro, Note, Pattern, Song, Track, TrackKind } from './types';
 
 export function newId(): string {
@@ -58,20 +59,14 @@ function track(
   };
 }
 
-/** Canción nueva: cinco pistas fijas, un patrón de un compás y instrumentos mínimos. */
+/** Un golpe de batería con el sonido y la altura de un preset. */
+function presetHit(name: string): DrumHit {
+  const preset = PRESETS.find((p) => p.instrument.name === name)!;
+  return hit(name, preset.pitch, presetInstrument(name));
+}
+
+/** Canción nueva: cinco pistas fijas, un patrón de un compás y los instrumentos de la biblioteca. */
 export function createSong(): Song {
-  const lead = createInstrument('Pulso', 'pulse', { timbre: createMacro([2]) });
-  const pad = createInstrument('Pulso suave', 'pulse', {
-    volume: createMacro([10]),
-    timbre: createMacro([1]),
-  });
-  const bass = createInstrument('Triángulo', 'triangle');
-  const snare = createInstrument('Caja', 'noise', { volume: createMacro([15, 10, 6, 3, 0]) });
-  const hat = createInstrument('Hi-hat', 'noise', {
-    volume: createMacro([12, 5, 0]),
-    timbre: createMacro([1]),
-  });
-  const kick = createInstrument('Bombo', 'dpcm', { sampleId: 'bombo' });
   return {
     format: 'pulso8',
     version: 1,
@@ -81,11 +76,11 @@ export function createSong(): Song {
     scale: { root: 0, kind: 'major' },
     output: 'clean',
     tracks: [
-      track('Melodía', 'pulse', 72, { instrument: lead }),
-      track('Armonía', 'pulse', 64, { instrument: pad }),
-      track('Bajo', 'triangle', 36, { instrument: bass }),
-      track('Ruido', 'noise', 0, { kit: [hit('Caja', 8, snare), hit('Hi-hat', 2, hat)] }),
-      track('Samples', 'dpcm', 0, { kit: [hit('Bombo', 12, kick)] }),
+      track('Melodía', 'pulse', 72, { instrument: presetInstrument('Héroe') }),
+      track('Armonía', 'pulse', 64, { instrument: presetInstrument('Arpa') }),
+      track('Bajo', 'triangle', 36, { instrument: presetInstrument('Bajo redondo') }),
+      track('Ruido', 'noise', 0, { kit: [presetHit('Caja de ruido'), presetHit('Hi-hat')] }),
+      track('Samples', 'dpcm', 0, { kit: [presetHit('Bombo')] }),
     ],
     patterns: [createPattern('Patrón 1', 1)],
   };

@@ -41,6 +41,13 @@ afterEach(() => {
   document.body.innerHTML = '';
 });
 
+test('en una zona con su propio espacio no reproduce ni lo bloquea', () => {
+  const item = mount('<div data-own-space><button data-target></button></div>');
+  expect(down('Space', {}, item).defaultPrevented).toBe(false);
+  expect(up('Space', {}, item).defaultPrevented).toBe(false);
+  expect(actions.toggle).not.toHaveBeenCalled();
+});
+
 test('espacio reproduce y detiene', () => {
   expect(down('Space').defaultPrevented).toBe(true);
   expect(actions.toggle).toHaveBeenCalledTimes(1);

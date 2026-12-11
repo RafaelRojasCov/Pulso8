@@ -143,3 +143,47 @@ describe('selección', () => {
     expect(s().selectedPatternId).toBe(other.patterns[0]!.id);
   });
 });
+
+describe('golpe seleccionado', () => {
+  const noiseId = (s: () => ReturnType<ReturnType<typeof createStudioStore>['getState']>) => s().song.tracks[3]!.id;
+
+  test('empieza en 0, se elige dentro del kit y se ignora lo de fuera', () => {
+    const { s } = setup();
+    expect(s().selectedHit).toBe(0);
+    s().selectTrack(noiseId(s));
+    s().selectHit(1);
+    expect(s().selectedHit).toBe(1);
+    s().selectHit(2);
+    s().selectHit(-1);
+    s().selectHit(0.5);
+    expect(s().selectedHit).toBe(1);
+  });
+
+  test('en pistas melódicas no hay golpes', () => {
+    const { s } = setup();
+    s().selectHit(1);
+    expect(s().selectedHit).toBe(0);
+  });
+
+  test('cambiar de pista lo reinicia; volver a elegir la misma, no', () => {
+    const { s } = setup();
+    s().selectTrack(noiseId(s));
+    s().selectHit(1);
+    s().selectTrack(noiseId(s));
+    expect(s().selectedHit).toBe(1);
+    s().selectTrack(s().song.tracks[4]!.id);
+    expect(s().selectedHit).toBe(0);
+  });
+
+  test('si el kit se acorta o se cambia la canción, sigue dentro del kit', () => {
+    const { s } = setup();
+    s().selectTrack(noiseId(s));
+    s().selectHit(1);
+    s().edit((song) => {
+      song.tracks[3]!.kit!.pop();
+    });
+    expect(s().selectedHit).toBe(0);
+    s().replaceSong(createSong());
+    expect([s().selectedTrackId, s().selectedHit]).toEqual([s().song.tracks[0]!.id, 0]);
+  });
+});

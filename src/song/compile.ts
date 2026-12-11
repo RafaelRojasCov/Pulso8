@@ -1,4 +1,5 @@
 import type { DrumHit, Instrument, Macro, Note, Song, TrackKind } from './types';
+import { SAMPLES } from './samples';
 import { isDrumKind, patternTicks } from './types';
 
 const MAGIC = 0x50554c38;
@@ -31,18 +32,28 @@ function macroWords(macro: Macro): number[] {
   return [values.length, macro.loop, macro.release, ...padded];
 }
 
-// Los samples llegan en la tarea 8: hasta entonces todo instrumento DPCM compila con sample -1.
-function instrumentWords(instrument: Instrument): number[] {
+function instrumentWords(instrument: Instrument, sample: number): number[] {
   return [
     ...macroWords(instrument.volume),
     ...macroWords(instrument.arpeggio),
     ...macroWords(instrument.pitch),
     ...macroWords(instrument.timbre),
-    -1,
+    sample,
     0,
     0,
     0,
   ];
+}
+
+/** Bytes de un sample: su largo y luego 4 por palabra, el primero en la parte baja. */
+function sampleWords(bytes: Uint8Array): number[] {
+  const words: number[] = [bytes.length];
+  for (let i = 0; i < bytes.length; i += 4) {
+    words.push(
+      (bytes[i]! | ((bytes[i + 1] ?? 0) << 8) | ((bytes[i + 2] ?? 0) << 16) | ((bytes[i + 3] ?? 0) << 24)) | 0,
+    );
+  }
+  return words;
 }
 
 /** De varias notas con el mismo inicio, la que suena: la más aguda; en batería, la fila más alta del kit (la menor). */
@@ -126,6 +137,18 @@ export function compilePattern(
   });
   notes.sort((a, b) => a.start - b.start || a.track - b.track);
 
+  // Solo viajan los samples que algún instrumento usa; un id desconocido queda sin sample (-1).
+  const sampleIds: string[] = [];
+  const sampleIndex = (instrument: Instrument): number => {
+    const id = instrument.sampleId;
+    if (id === undefined || !Object.hasOwn(SAMPLES, id)) return -1;
+    if (!sampleIds.includes(id)) sampleIds.push(id);
+    return sampleIds.indexOf(id);
+  };
+  const instrumentBlock = instruments.flatMap((instrument) =>
+    instrumentWords(instrument, sampleIndex(instrument)),
+  );
+
   const words: number[] = new Array<number>(HEADER_WORDS).fill(0);
   words[0] = MAGIC;
   words[1] = 1;
@@ -135,16 +158,17 @@ export function compilePattern(
   words[5] = song.tracks.length;
   words[6] = instruments.length;
   words[7] = notes.length;
-  words[8] = 0;
+  words[8] = sampleIds.length;
   words[9] = (song.output === 'tv' ? 1 : 0) | ((opts.loop ?? true) ? 2 : 0);
   for (const track of song.tracks) {
     const silent = track.muted || (anySolo && !track.solo);
     words.push(KIND_CODE[track.kind], track.volume, silent ? 1 : 0, 0);
   }
-  for (const instrument of instruments) words.push(...instrumentWords(instrument));
+  words.push(...instrumentBlock);
   for (const n of notes) {
     words.push(n.track, n.start, n.length, n.pitch, n.velocity, n.instrument);
   }
+  for (const id of sampleIds) words.push(...sampleWords(SAMPLES[id]!));
   return {
     words: Int32Array.from(words),
     auditionIndex,

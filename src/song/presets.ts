@@ -1,0 +1,232 @@
+import type { Instrument, Macro, TrackKind } from './types';
+
+export type PresetCategory = 'melodias' | 'bajos' | 'arpegios' | 'bateria' | 'efectos';
+
+export interface Preset {
+  category: PresetCategory;
+  instrument: Instrument;
+  /** Nota MIDI con la que se escucha (pulso y triángulo) o índice 0–15 del chip (ruido y DPCM). */
+  pitch: number;
+}
+
+export const CATEGORIES: readonly PresetCategory[] = ['melodias', 'bajos', 'arpegios', 'bateria', 'efectos'];
+
+// Este archivo no importa factory.ts (que usa los presets para la canción nueva).
+const macro = (values: number[], loop = -1, release = -1): Macro => ({ values, loop, release });
+
+/**
+ * Volumen que se sostiene mientras dura la nota (repitiendo desde `loopFrom`) y, al soltarla,
+ * baja por `tail` en vez de cortarse de golpe.
+ */
+function held(sustain: number[], tail: number[], loopFrom = sustain.length - 1): Macro {
+  return macro([...sustain, ...tail], loopFrom, sustain.length);
+}
+
+/** Un ciclo de vibrato de 8 cuadros (7,5 Hz), en 1/16 de semitono. */
+function wobble(depth: number): number[] {
+  return [0, 0.7, 1, 0.7, 0, -0.7, -1, -0.7].map((k) => Math.round(k * depth));
+}
+
+/** Vibrato que entra tras `delay` cuadros de nota firme. */
+function vibrato(delay: number, depth: number): Macro {
+  return macro([...new Array<number>(delay).fill(0), ...wobble(depth)], delay);
+}
+
+/** Desvío que va de `from` a 0 en `frames` cuadros. */
+function glide(from: number, frames: number): number[] {
+  return Array.from({ length: frames }, (_, i) => Math.round(from * (1 - i / frames))).concat(0);
+}
+
+const repeat = (value: number, times: number): number[] => new Array<number>(times).fill(value);
+
+interface Parts {
+  volume: Macro;
+  arpeggio?: Macro;
+  pitch?: Macro;
+  timbre?: Macro;
+  sampleId?: string;
+}
+
+function preset(
+  category: PresetCategory,
+  slug: string,
+  name: string,
+  kind: TrackKind,
+  pitch: number,
+  parts: Parts,
+): Preset {
+  const instrument: Instrument = {
+    id: `preset-${slug}`,
+    name,
+    kind,
+    volume: parts.volume,
+    arpeggio: parts.arpeggio ?? macro([0]),
+    pitch: parts.pitch ?? macro([0]),
+    timbre: parts.timbre ?? macro([0]),
+  };
+  if (parts.sampleId) instrument.sampleId = parts.sampleId;
+  return { category, instrument, pitch };
+}
+
+/** Los samples están codificados a la velocidad 15 del DPCM, la más alta. */
+const DRUM_SAMPLE_PITCH = 15;
+
+export const PRESETS: readonly Preset[] = [
+  // Melodías: pulso. Timbre 0 a 3 = ciclo de 12,5, 25, 50 y 75 %.
+  preset('melodias', 'heroe', 'Héroe', 'pulse', 72, {
+    volume: held([15, 14, 13, 12, 12, 12, 11, 11], [8, 5, 3, 1, 0], 4),
+    timbre: macro([1, 1, 2]),
+    pitch: vibrato(10, 5),
+  }),
+  preset('melodias', 'campana', 'Campana', 'pulse', 84, {
+    volume: held([15, 13, 11, 10, 9, 8, 7, 6, 5, 5, 4, 4, 3, 3, 2, 2, 2, 1], [1, 0]),
+    arpeggio: macro([19, 12, 0]),
+    timbre: macro([2]),
+  }),
+  preset('melodias', 'flauta', 'Flauta', 'pulse', 76, {
+    volume: held([5, 8, 10, 11, 12], [8, 4, 2, 0]),
+    timbre: macro([2]),
+    pitch: vibrato(14, 4),
+  }),
+  preset('melodias', 'trompeta', 'Trompeta', 'pulse', 67, {
+    volume: held([11, 14, 15, 14, 14], [10, 6, 3, 0]),
+    timbre: macro([1]),
+    pitch: macro([...glide(-28, 5), ...repeat(0, 7), ...wobble(4)], 12),
+  }),
+  preset('melodias', 'cristal', 'Cristal', 'pulse', 84, {
+    volume: held([12, 11, 10, 9, 8, 8], [5, 3, 1, 0]),
+    arpeggio: macro([0, 12], 0),
+    timbre: macro([0]),
+    pitch: vibrato(6, 3),
+  }),
+  preset('melodias', 'organo', 'Órgano', 'pulse', 60, {
+    volume: held([12, 12], [6, 0]),
+    timbre: macro([1, 2], 0),
+    pitch: vibrato(20, 3),
+  }),
+  preset('melodias', 'arpa', 'Arpa', 'pulse', 64, {
+    volume: held([12, 10, 8, 7, 6, 5, 4, 4, 3, 3, 2], [1, 0]),
+    timbre: macro([2, 2, 1]),
+  }),
+
+  // Bajos: el triángulo no tiene volumen (más de 0 es encendido); el pulso grave sí.
+  preset('bajos', 'bajo-redondo', 'Bajo redondo', 'triangle', 36, {
+    volume: held([15], [0]),
+  }),
+  preset('bajos', 'bajo-gordo', 'Bajo gordo', 'pulse', 36, {
+    volume: held([15, 15, 14, 13, 12, 12], [8, 4, 2, 0]),
+    timbre: macro([2]),
+    pitch: macro([-32, -16, -6, 0]),
+  }),
+  preset('bajos', 'bajo-saltarin', 'Bajo saltarín', 'triangle', 36, {
+    volume: held([...repeat(15, 9), 0], [0]),
+    pitch: macro([48, 28, 14, 5, 0]),
+  }),
+  preset('bajos', 'bajo-gruñon', 'Bajo gruñón', 'pulse', 36, {
+    volume: held([15, 15, 14, 14, 13], [8, 4, 0]),
+    timbre: macro([0, 2], 0),
+    pitch: macro([3, -3], 0),
+  }),
+
+  // Arpegios: la nota se reparte entre varias alturas a 60 por segundo.
+  preset('arpegios', 'acorde-mayor', 'Acorde mayor', 'pulse', 60, {
+    volume: held([13, 13, 12, 12], [8, 4, 0]),
+    arpeggio: macro([0, 4, 7], 0),
+    timbre: macro([1]),
+  }),
+  preset('arpegios', 'acorde-menor', 'Acorde menor', 'pulse', 60, {
+    volume: held([13, 13, 12, 12], [8, 4, 0]),
+    arpeggio: macro([0, 3, 7], 0),
+    timbre: macro([1]),
+  }),
+  preset('arpegios', 'octavas', 'Octavas', 'pulse', 60, {
+    volume: held([13, 12, 12], [8, 4, 0]),
+    arpeggio: macro([0, 0, 12, 12], 0),
+    timbre: macro([2]),
+  }),
+  preset('arpegios', 'misterio', 'Misterio', 'pulse', 60, {
+    volume: held([4, 6, 8, 10, 12, 13, 12, 10, 8, 6], [4, 2, 0], 1),
+    arpeggio: macro([0, 0, 3, 3, 6, 6, 9, 9, 6, 6, 3, 3], 0),
+    timbre: macro([0]),
+    pitch: vibrato(8, 6),
+  }),
+
+  // Batería: DPCM con samples propios, y ruido (índice más alto, más grave; timbre 1, metálico).
+  // En ambos, `pitch` es el índice 0–15 del chip.
+  preset('bateria', 'bombo', 'Bombo', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'bombo' }),
+  preset('bateria', 'caja', 'Caja', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'caja' }),
+  preset('bateria', 'tom', 'Tom', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'tom' }),
+  preset('bateria', 'caja-de-ruido', 'Caja de ruido', 'noise', 7, {
+    volume: macro([15, 12, 10, 7, 5, 3, 2, 1, 0]),
+  }),
+  preset('bateria', 'chasquido', 'Chasquido', 'noise', 6, {
+    volume: macro([15, 2, 13, 2, 11, 6, 3, 1, 0]),
+  }),
+  preset('bateria', 'hi-hat', 'Hi-hat', 'noise', 2, {
+    volume: macro([12, 6, 2, 0]),
+    timbre: macro([1]),
+  }),
+  preset('bateria', 'hi-hat-abierto', 'Hi-hat abierto', 'noise', 2, {
+    volume: macro([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]),
+    timbre: macro([1]),
+  }),
+  preset('bateria', 'platillo', 'Platillo', 'noise', 1, {
+    volume: macro([15, 15, 14, 14, 13, 13, 12, 12, 11, 11, 10, 10, 9, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 2, 1, 0]),
+    timbre: macro([1]),
+  }),
+
+  // Efectos: sonidos de juego, de una sola vez.
+  preset('efectos', 'moneda', 'Moneda', 'pulse', 76, {
+    volume: held([15, 15, 15, 15, 15, 15], [14, 12, 10, 8, 6, 4, 3, 2, 1, 0]),
+    arpeggio: macro([0, 0, 0, 0, 0, 9]),
+    timbre: macro([2]),
+  }),
+  preset('efectos', 'salto', 'Salto', 'pulse', 60, {
+    volume: held([13, 13, 13, 12, 12, 11, 10, 9, 8, 6, 4, 2], [0]),
+    pitch: macro(Array.from({ length: 12 }, (_, i) => i * 16)),
+    timbre: macro([1]),
+  }),
+  preset('efectos', 'laser', 'Láser', 'pulse', 84, {
+    volume: held([15, 14, 14, 13, 13, 12, 11, 10, 9, 8, 7, 5, 3, 2, 1], [0]),
+    pitch: macro(Array.from({ length: 16 }, (_, i) => Math.round(384 - i * 26))),
+    timbre: macro([0, 1]),
+  }),
+  preset('efectos', 'explosion', 'Explosión', 'noise', 4, {
+    volume: macro([15, 15, 14, 14, 13, 13, 12, 12, 11, 11, 10, 10, 9, 9, 8, 8, 7, 6, 5, 5, 4, 4, 3, 3, 2, 2, 1, 1, 0]),
+    arpeggio: macro(Array.from({ length: 30 }, (_, i) => Math.floor(i / 3))),
+  }),
+  preset('efectos', 'subida-de-nivel', 'Subida de nivel', 'pulse', 72, {
+    volume: held(
+      [...[15, 15, 15, 15, 15, 12], ...[15, 15, 15, 15, 15, 12], ...[15, 15, 15, 15, 15, 12], ...repeat(15, 6)],
+      [10, 6, 3, 0],
+    ),
+    arpeggio: macro([...repeat(0, 6), ...repeat(4, 6), ...repeat(7, 6), ...repeat(12, 6)]),
+    timbre: macro([2]),
+  }),
+];
+
+export function findPreset(id: string): Preset | undefined {
+  return PRESETS.find((p) => p.instrument.id === id);
+}
+
+/** ¿Suenan igual? Compara todo menos el id (un instrumento aplicado a una pista es una copia). */
+export function sameSound(a: Instrument, b: Instrument): boolean {
+  const same = (x: Macro, y: Macro) =>
+    x.loop === y.loop && x.release === y.release && x.values.join() === y.values.join();
+  return (
+    a.name === b.name &&
+    a.kind === b.kind &&
+    a.sampleId === b.sampleId &&
+    same(a.volume, b.volume) &&
+    same(a.arpeggio, b.arpeggio) &&
+    same(a.pitch, b.pitch) &&
+    same(a.timbre, b.timbre)
+  );
+}
+
+/** Copia de un preset lista para ponerla en una canción. */
+export function presetInstrument(name: string): Instrument {
+  const found = PRESETS.find((p) => p.instrument.name === name);
+  if (!found) throw new Error(`Preset inexistente: ${name}`);
+  return structuredClone(found.instrument);
+}

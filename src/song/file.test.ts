@@ -76,7 +76,7 @@ describe('parseSong', () => {
     ['volumen de pista 16', (s) => (s.tracks[0]!.volume = 16)],
     ['secuencia de 33 valores', (s) => (s.tracks[0]!.instrument!.volume.values = new Array<number>(33).fill(1))],
     ['secuencia con valor fraccionario', (s) => (s.tracks[0]!.instrument!.volume.values = [1.5])],
-    ['loop fuera de la secuencia', (s) => (s.tracks[0]!.instrument!.volume.loop = 1)],
+    ['loop fuera de la secuencia', (s) => (s.tracks[0]!.instrument!.volume.loop = s.tracks[0]!.instrument!.volume.values.length)],
     ['release -2', (s) => (s.tracks[0]!.instrument!.volume.release = -2)],
     ['override de una pista que no existe', (s) => (s.patterns[0]!.overrides.zzz = s.tracks[0]!.instrument!)],
     ['override de otro tipo', (s) => (s.patterns[0]!.overrides[s.tracks[0]!.id]!.kind = 'noise')],

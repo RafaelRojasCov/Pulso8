@@ -68,6 +68,26 @@ export const es = {
   },
   sounds: {
     title: 'Sonidos',
+    categories: {
+      melodias: 'Melodías',
+      bajos: 'Bajos',
+      arpegios: 'Arpegios',
+      bateria: 'Batería',
+      efectos: 'Efectos',
+    },
+    /** Qué recibirá el sonido elegido: la pista y, en batería, el golpe. */
+    target: (track: string, hit?: string) => (hit ? `Para: ${track} · ${hit}` : `Para: ${track}`),
+    use: 'Usar',
+    useHint: (name: string) => `Usar ${name}`,
+    list: 'Lista de sonidos',
+    forTracks: (names: string[], list: string) =>
+      names.length === 1 ? `Es para la pista ${list}.` : `Es para las pistas ${list}.`,
+    onlyPattern: 'Solo en este patrón',
+    onlyPatternHint:
+      'Activado: el sonido solo cambia en el patrón que ves; los demás siguen igual. Desactivado: cambia en toda la pista.',
+    applied: (name: string, target: string) => `${name} puesto en ${target}.`,
+    wrongTrack: (name: string, list: string) =>
+      `${name} no cabe en esta pista. Elige ${list} para usarlo.`,
   },
   patterns: {
     area: 'Patrón',

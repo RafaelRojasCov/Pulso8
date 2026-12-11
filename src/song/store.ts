@@ -1,5 +1,6 @@
 import { produce } from 'immer';
 import { create } from 'zustand';
+import { demoSong } from './demo';
 import { createSong } from './factory';
 import type { Song } from './types';
 
@@ -9,6 +10,8 @@ export interface StudioState {
   song: Song;
   selectedTrackId: string;
   selectedPatternId: string;
+  /** Fila del kit del golpe seleccionado, si la pista seleccionada es de batería; si no, 0. */
+  selectedHit: number;
   /** La canción actual no es la última guardada o cargada. */
   dirty: boolean;
   canUndo: boolean;
@@ -22,6 +25,7 @@ export interface StudioState {
   endGesture: () => void;
   selectTrack: (id: string) => void;
   selectPattern: (id: string) => void;
+  selectHit: (row: number) => void;
 }
 
 /** Los snapshots son inmutables, así que comparar por referencia basta. */
@@ -32,9 +36,17 @@ interface Internals {
   gestureBase: Song | null;
 }
 
-function keepSelection(song: Song, trackId: string, patternId: string) {
+/** Filas del kit de una pista: 1 en las melódicas, que solo tienen un sonido. */
+function hitCount(song: Song, trackId: string): number {
+  return song.tracks.find((t) => t.id === trackId)?.kit?.length ?? 1;
+}
+
+function keepSelection(song: Song, trackId: string, patternId: string, hit: number) {
+  const selectedTrackId = song.tracks.some((t) => t.id === trackId) ? trackId : song.tracks[0]!.id;
   return {
-    selectedTrackId: song.tracks.some((t) => t.id === trackId) ? trackId : song.tracks[0]!.id,
+    selectedTrackId,
+    // Otra pista empieza en su primer golpe; la misma conserva el suyo mientras siga en el kit.
+    selectedHit: selectedTrackId === trackId ? Math.min(hit, hitCount(song, trackId) - 1) : 0,
     selectedPatternId: song.patterns.some((p) => p.id === patternId)
       ? patternId
       : song.patterns[0]!.id,
@@ -53,7 +65,7 @@ export function createStudioStore(initial: Song = createSong()) {
         dirty: song !== internals.saved,
         canUndo: internals.past.length > 0,
         canRedo: internals.future.length > 0,
-        ...keepSelection(song, state.selectedTrackId, state.selectedPatternId),
+        ...keepSelection(song, state.selectedTrackId, state.selectedPatternId, state.selectedHit),
       });
     };
 
@@ -61,6 +73,7 @@ export function createStudioStore(initial: Song = createSong()) {
       song: initial,
       selectedTrackId: initial.tracks[0]!.id,
       selectedPatternId: initial.patterns[0]!.id,
+      selectedHit: 0,
       dirty: false,
       canUndo: false,
       canRedo: false,
@@ -121,13 +134,21 @@ export function createStudioStore(initial: Song = createSong()) {
       },
 
       selectTrack: (id) => {
-        if (get().song.tracks.some((t) => t.id === id)) set({ selectedTrackId: id });
+        if (!get().song.tracks.some((t) => t.id === id)) return;
+        set(id === get().selectedTrackId ? {} : { selectedTrackId: id, selectedHit: 0 });
       },
       selectPattern: (id) => {
         if (get().song.patterns.some((p) => p.id === id)) set({ selectedPatternId: id });
+      },
+      selectHit: (row) => {
+        const { song, selectedTrackId } = get();
+        if (Number.isInteger(row) && row >= 0 && row < hitCount(song, selectedTrackId)) {
+          set({ selectedHit: row });
+        }
       },
     };
   });
 }
 
-export const useStudio = createStudioStore();
+/** Al abrir la aplicación por primera vez: «Bosque», sin cambios pendientes. */
+export const useStudio = createStudioStore(demoSong());

@@ -39,6 +39,9 @@ const TEXT_FIELD = `input${NOT_TEXT.map((type) => `:not([type="${type}"])`).join
 /** Controles que usan el espacio y las letras para lo suyo. */
 const OWN_KEYS = 'select, [role="menu"], [role="listbox"], [role="combobox"], dialog, [role="dialog"], [role="alertdialog"]';
 
+/** Zonas donde el espacio hace otra cosa (escuchar un sonido) y no reproduce la canción. */
+const OWN_SPACE = '[data-own-space]';
+
 function within(target: EventTarget | null, selector: string): boolean {
   return target instanceof Element && target.closest(selector) !== null;
 }
@@ -74,6 +77,7 @@ export function attachShortcuts(target: Window, actions: ShortcutActions): () =>
     if (command || event.altKey || within(event.target, `${TEXT_FIELD}, ${OWN_KEYS}`)) return;
 
     if (code === 'Space') {
+      if (within(event.target, OWN_SPACE)) return;
       event.preventDefault();
       if (!event.repeat) actions.toggle();
       return;
@@ -90,7 +94,7 @@ export function attachShortcuts(target: Window, actions: ShortcutActions): () =>
   const onKeyUp = (event: KeyboardEvent) => {
     if (event.code === held) release();
     // Los botones se pulsan al soltar el espacio: aquí ya sirvió para reproducir.
-    if (event.code === 'Space' && !within(event.target, `${TEXT_FIELD}, ${OWN_KEYS}`)) {
+    if (event.code === 'Space' && !within(event.target, `${TEXT_FIELD}, ${OWN_KEYS}, ${OWN_SPACE}`)) {
       event.preventDefault();
     }
   };

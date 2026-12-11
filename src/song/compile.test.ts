@@ -2,6 +2,7 @@ import { describe, expect, test } from 'vitest';
 import { compilePattern } from './compile';
 import { createInstrument, createNote, createSong } from './factory';
 import type { Song } from './types';
+import { SAMPLES } from './samples';
 import { TICKS_PER_BEAT, TICKS_PER_STEP, patternTicks } from './types';
 
 const HEADER = 16;
@@ -40,9 +41,10 @@ describe('compilePattern', () => {
     const { song, pattern, ids } = setup();
     pattern.notes.push(createNote({ trackId: ids[0]!, start: 0, length: 96, pitch: 72 }));
     const out = parse(compile(song).words);
-    expect(out.header.slice(0, 10)).toEqual([0x50554c38, 1, 12000, 0, 384, 5, 6, 1, 0, 2]);
+    expect(out.header.slice(0, 10)).toEqual([0x50554c38, 1, 12000, 0, 384, 5, 6, 1, 1, 2]);
     expect(out.tracks.map((t) => t[0])).toEqual([0, 0, 1, 2, 3]);
-    expect(out.length).toBe(out.expectedLength);
+    // Tras las notas va el sample del bombo: su largo y sus bytes, de 4 en 4.
+    expect(out.length).toBe(out.expectedLength + 1 + Math.ceil(SAMPLES.bombo!.length / 4));
     expect(patternTicks(pattern, 4)).toBe(4 * TICKS_PER_BEAT);
     expect(TICKS_PER_STEP * 4).toBe(TICKS_PER_BEAT);
   });
@@ -79,7 +81,7 @@ describe('compilePattern', () => {
     );
     const notes = parse(compile(song).words).notes;
     expect(notes).toHaveLength(1);
-    expect(notes[0]![3]).toBe(8); // fila 0 = Caja, índice 8
+    expect(notes[0]![3]).toBe(7); // fila 0 = Caja de ruido, índice 7
   });
 
   test('un golpe de una fila que no existe se descarta sin tapar a los demás', () => {
@@ -90,7 +92,7 @@ describe('compilePattern', () => {
       createNote({ trackId: ids[4]!, start: 48, length: 24, pitch: 7 }),
     );
     const notes = parse(compile(song).words).notes;
-    expect(notes.map((n) => [n[1], n[3]])).toEqual([[0, 12]]);
+    expect(notes.map((n) => [n[1], n[3]])).toEqual([[0, 15]]);
   });
 
   test('una nota nueva corta a la anterior', () => {
@@ -195,16 +197,56 @@ describe('compilePattern', () => {
     expect(out.words[6]).toBe(8);
   });
 
-  test('los instrumentos DPCM compilan con sample -1 y los kits aportan cada golpe', () => {
+  test('los kits aportan cada golpe a la lista de instrumentos', () => {
     const { song, pattern, ids } = setup();
+    pattern.notes.push(createNote({ trackId: ids[4]!, start: 0, length: 24, pitch: 0 }));
+    const parsed = parse(compile(song).words);
+    expect(parsed.notes[0]!.slice(3, 6)).toEqual([15, 15, 5]);
+  });
+
+  test('los samples se emiten tras las notas y cada instrumento apunta al suyo', () => {
+    const { song, pattern, ids } = setup();
+    song.tracks[4]!.kit!.push({
+      id: 'h2',
+      name: 'Tom',
+      pitch: 15,
+      instrument: createInstrument('Tom', 'dpcm', { sampleId: 'tom' }),
+    });
+    song.tracks[4]!.kit!.push({
+      id: 'h3',
+      name: 'Raro',
+      pitch: 15,
+      instrument: createInstrument('Raro', 'dpcm', { sampleId: 'no-existe' }),
+    });
     pattern.notes.push(createNote({ trackId: ids[4]!, start: 0, length: 24, pitch: 0 }));
     const out = compile(song);
     const parsed = parse(out.words);
-    expect(parsed.notes[0]!.slice(3, 6)).toEqual([12, 15, 5]);
-    for (let i = 0; i < parsed.header[6]!; i++) {
-      const base = HEADER + 5 * TRACK_WORDS + i * INSTRUMENT_WORDS;
-      expect(out.words[base + 140]).toBe(-1);
+    expect(parsed.header[8]).toBe(2);
+    const sampleOf = (i: number) => out.words[HEADER + 5 * TRACK_WORDS + i * INSTRUMENT_WORDS + 140]!;
+    const kit = out.kitInstrument[4]!;
+    expect(kit.map(sampleOf)).toEqual([0, 1, -1]);
+    // Los instrumentos sin sample siguen en -1.
+    expect(sampleOf(out.trackInstrument[0]!)).toBe(-1);
+    // Bloque de samples: largo en bytes y bytes de 4 en 4 (primero el menos significativo).
+    let at = parsed.expectedLength;
+    for (const id of ['bombo', 'tom']) {
+      const bytes = SAMPLES[id]!;
+      expect(out.words[at]).toBe(bytes.length);
+      const body = Array.from(out.words.slice(at + 1, at + 1 + Math.ceil(bytes.length / 4)));
+      const unpacked = body.flatMap((w) => [w & 255, (w >> 8) & 255, (w >> 16) & 255, (w >>> 24) & 255]);
+      expect(unpacked.slice(0, bytes.length)).toEqual(Array.from(bytes));
+      at += 1 + body.length;
     }
+    expect(out.words.length).toBe(at);
+  });
+
+  test('la audición también lleva su sample', () => {
+    const { song } = setup();
+    const audition = createInstrument('Caja', 'dpcm', { sampleId: 'caja' });
+    const out = compile(song, { audition });
+    expect(out.words[8]).toBe(2);
+    const base = HEADER + 5 * TRACK_WORDS + out.auditionIndex * INSTRUMENT_WORDS;
+    expect(out.words[base + 140]).toBe(1);
   });
 
   test('patrón inexistente lanza un error claro', () => {

@@ -1,0 +1,59 @@
+import type { StoreApi } from 'zustand/vanilla';
+import { findPreset, type Preset } from './presets';
+import { type StudioState, useStudio } from './store';
+import type { Track } from './types';
+
+/** Tipo de dato de un preset arrastrado desde la biblioteca; su valor es el id del preset. */
+export const PRESET_MIME = 'application/x-pulso8-preset';
+
+/** ¿Sirve este sonido para esta pista? Cada tipo de sonido va en su canal. */
+export function presetFits(preset: Preset, track: Pick<Track, 'kind'>): boolean {
+  return preset.instrument.kind === track.kind;
+}
+
+interface ApplyOptions {
+  trackId: string;
+  /** Fila del kit, en pistas de batería. Sin ella, el golpe seleccionado si la pista lo está; si no, el primero. */
+  hit?: number;
+  /** En pistas melódicas: solo para el patrón seleccionado, no para toda la pista. */
+  onlyThisPattern?: boolean;
+}
+
+/**
+ * Pone un sonido de la biblioteca en una pista (o en un golpe de su kit), en un solo paso de deshacer.
+ * Devuelve falso, sin tocar nada, si no cuadra: sonido o pista que no existen, otro tipo o golpe fuera del kit.
+ */
+export function applyPreset(
+  presetId: string,
+  { trackId, hit, onlyThisPattern = false }: ApplyOptions,
+  studio: Pick<StoreApi<StudioState>, 'getState'> = useStudio,
+): boolean {
+  const preset = findPreset(presetId);
+  const state = studio.getState();
+  const track = state.song.tracks.find((t) => t.id === trackId);
+  if (!preset || !track || !presetFits(preset, track)) return false;
+  const instrument = structuredClone(preset.instrument);
+
+  if (track.kit) {
+    const row = hit ?? (trackId === state.selectedTrackId ? state.selectedHit : 0);
+    if (!Number.isInteger(row) || row < 0 || row >= track.kit.length) return false;
+    state.edit((song) => {
+      const target = song.tracks.find((t) => t.id === trackId)!.kit![row]!;
+      target.name = preset.instrument.name;
+      target.pitch = preset.pitch;
+      target.instrument = instrument;
+    });
+    return true;
+  }
+
+  const patternId = state.selectedPatternId;
+  state.edit((song) => {
+    if (onlyThisPattern) {
+      song.patterns.find((p) => p.id === patternId)!.overrides[trackId] = instrument;
+    } else {
+      song.tracks.find((t) => t.id === trackId)!.instrument = instrument;
+      delete song.patterns.find((p) => p.id === patternId)!.overrides[trackId];
+    }
+  });
+  return true;
+}

@@ -199,7 +199,8 @@ test('un clic abre; un clic en una opción la elige', async () => {
   fireEvent.click(screen.getByRole('option', { name: 'Sol' }));
   expect(changes).toEqual(['g']);
   await waitFor(() => expect(listbox()).toBeNull());
-  expect(document.activeElement).toBe(combo());
+  // Elegida con el ratón, el selector suelta el foco para que Espacio vuelva a reproducir.
+  expect(document.activeElement).not.toBe(combo());
 });
 
 test('pasar el cursor resalta la opción sin elegirla', () => {
@@ -252,4 +253,14 @@ test('dentro de un <dialog> la lista se monta dentro del diálogo', () => {
   );
   fireEvent.keyDown(screen.getByRole('combobox', { name: 'Nota' }), { key: 'Enter' });
   expect(listbox()!.closest('dialog')).not.toBeNull();
+});
+
+test('recolocar la lista no cambia hasta dónde está desplazada', () => {
+  mockLayout(100);
+  key('Enter');
+  const el = listbox()!;
+  el.scrollTop = 40;
+  const before = el.scrollTop;
+  act(() => void window.dispatchEvent(new Event('resize')));
+  expect(el.scrollTop).toBe(before);
 });

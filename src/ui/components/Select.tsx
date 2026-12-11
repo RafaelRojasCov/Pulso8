@@ -52,6 +52,8 @@ export function Select<T extends string>({ label, value, options, onChange, clas
   const [host, setHost] = useState<Element | null>(null);
   const button = useRef<HTMLButtonElement>(null);
   const list = useRef<HTMLDivElement>(null);
+  /** La opción activa la movió el teclado: solo entonces la lista se desplaza para mostrarla. */
+  const byKey = useRef(true);
   const typed = useRef({ text: '', timer: undefined as ReturnType<typeof setTimeout> | undefined });
   const id = useId();
   const optionId = (index: number) => `${id}-${index}`;
@@ -77,6 +79,13 @@ export function Select<T extends string>({ label, value, options, onChange, clas
     choose(index);
     close();
     button.current?.focus();
+  };
+
+  // Elegida con el ratón, se suelta el foco (como el selector nativo): Espacio vuelve a reproducir.
+  const pick = (index: number) => {
+    choose(index);
+    close();
+    button.current?.blur();
   };
 
   useEffect(() => () => clearTimeout(typed.current.timer), []);
@@ -113,6 +122,7 @@ export function Select<T extends string>({ label, value, options, onChange, clas
     const typing = printable && (key !== ' ' || typed.current.text !== '');
     const go = (index: number) => {
       event.preventDefault();
+      byKey.current = true;
       if (!open) openAt(index);
       else setActive(Math.max(0, Math.min(last, index)));
     };
@@ -201,8 +211,12 @@ export function Select<T extends string>({ label, value, options, onChange, clas
                 selected={selected}
                 active={active}
                 optionId={optionId}
-                onActive={setActive}
-                onPick={commit}
+                byKey={byKey}
+                onActive={(index) => {
+                  byKey.current = false;
+                  setActive(index);
+                }}
+                onPick={pick}
               />
             )}
           </AnimatePresence>,
@@ -221,6 +235,7 @@ interface ListProps<T extends string> {
   selected: number;
   active: number;
   optionId: (index: number) => string;
+  byKey: React.RefObject<boolean>;
   onActive: (index: number) => void;
   onPick: (index: number) => void;
 }
@@ -234,6 +249,7 @@ function List<T extends string>({
   selected,
   active,
   optionId,
+  byKey,
   onActive,
   onPick,
 }: ListProps<T>) {
@@ -244,6 +260,8 @@ function List<T extends string>({
     const el = listRef.current;
     const box = anchor.current?.getBoundingClientRect();
     if (!el || !box) return;
+    // Medir sin límite de alto hace que el navegador recorte el desplazamiento: se guarda y se devuelve.
+    const scrolled = el.scrollTop;
     // Se mide sin límite de alto para saber cuánto ocuparía entera.
     el.style.maxHeight = 'none';
     el.style.minWidth = '0';
@@ -262,6 +280,7 @@ function List<T extends string>({
       minWidth: `${where.minWidth}px`,
       transformOrigin: where.side === 'below' ? 'top' : 'bottom',
     });
+    el.scrollTop = scrolled;
   }, [anchor, listRef]);
 
   // Colocar y, la primera vez, dejar a la vista la opción elegida; antes de pintar.
@@ -269,7 +288,8 @@ function List<T extends string>({
     place();
     const el = listRef.current;
     const item = el?.children[active] as HTMLElement | undefined;
-    if (el && item) reveal(el, item, !opened.current);
+    // Con el ratón no: la lista no debe moverse bajo el cursor.
+    if (el && item && (!opened.current || byKey.current)) reveal(el, item, !opened.current);
     opened.current = true;
   });
 

@@ -95,3 +95,16 @@ test('axe: con la lista abierta no hay fallos graves', async ({ page }) => {
   const serious = results.violations.filter((v) => v.impact === 'serious' || v.impact === 'critical');
   expect(serious.map((v) => `${v.id}: ${v.nodes.map((n) => n.target.join(' ')).join(' | ')}`)).toEqual([]);
 });
+
+test('elegida con el ratón, el selector suelta el foco y Espacio reproduce', async ({ page }) => {
+  await openApp(page);
+  await root(page).click();
+  const sol = page.getByRole('option', { name: 'Sol', exact: true });
+  await sol.click();
+  await expect(root(page)).toHaveText('Sol');
+  await expect(root(page)).not.toBeFocused();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+  await page.keyboard.press('Space');
+  await expect(page.getByRole('button', { name: 'Detener' })).toBeVisible();
+  await expect(page.getByRole('listbox')).toHaveCount(0);
+});

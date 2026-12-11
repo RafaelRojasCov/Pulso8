@@ -12,6 +12,8 @@ class FakePlayer implements PlayerLike {
   previews: number[][] = [];
   frame: (frame: PlayerFrame) => void = () => {};
   error: (message: string) => void = () => {};
+  /** Para rechazar canciones al cargarlas. */
+  onLoad = () => {};
   start() {
     this.log.push('start');
     return Promise.resolve();
@@ -19,6 +21,7 @@ class FakePlayer implements PlayerLike {
   load(words: Int32Array) {
     this.log.push('load');
     this.loads.push(words);
+    this.onLoad();
   }
   play(tick = 0) {
     this.log.push(`play ${tick}`);
@@ -241,6 +244,52 @@ describe('errores', () => {
     expect(state()).toMatchObject({ playing: true, error: es.audio.songFailed });
     playback.dismissError();
     expect(state().error).toBeNull();
+  });
+
+  test('tras rechazar el motor una canción, se reenvía antes de la siguiente nota', () => {
+    const { player, playback, s } = setup();
+    const lead = s().song.tracks[0]!;
+    const sound = createInstrument('Héroe', 'pulse');
+    playback.preview(lead.id, 60, { instrument: sound });
+    player.error(es.audio.songFailed);
+    player.log = [];
+    playback.preview(lead.id, 60, { instrument: sound });
+    expect(player.log).toEqual(['load', 'start', 'preview']);
+    const expected = compilePattern(s().song, s().selectedPatternId, { audition: sound });
+    expect(player.loads.at(-1)).toEqual(expected.words);
+    expect(player.previews.at(-1)![1]).toBe(expected.auditionIndex);
+    // Aceptada ya, no se vuelve a enviar.
+    playback.preview(lead.id, 60, { instrument: sound });
+    expect(player.log.filter((entry) => entry === 'load')).toHaveLength(1);
+  });
+
+  test('también si la rechaza en el mismo momento de cargarla', () => {
+    const { player, playback, s } = setup();
+    const lead = s().song.tracks[0]!;
+    player.onLoad = () => player.error(es.audio.songFailed);
+    s().edit((song) => void (song.bpm = 90));
+    player.onLoad = () => {};
+    player.log = [];
+    playback.preview(lead.id, 60);
+    expect(player.log).toEqual(['load', 'start', 'preview']);
+  });
+
+  test('si el motor la rechaza siempre, se reenvía una vez por acción y nunca por sí sola', async () => {
+    const { player, playback, s } = setup();
+    const lead = s().song.tracks[0]!;
+    for (const reject of [
+      () => player.error(es.audio.songFailed),
+      () => void Promise.resolve().then(() => player.error(es.audio.songFailed)),
+    ]) {
+      player.onLoad = reject;
+      player.loads = [];
+      s().edit((song) => void song.bpm++);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(player.loads).toHaveLength(1);
+      playback.preview(lead.id, 60);
+      await new Promise((resolve) => setTimeout(resolve, 10));
+      expect(player.loads).toHaveLength(2);
+    }
   });
 
   test('reintentar usa un reproductor nuevo y retoma lo que sonaba', () => {

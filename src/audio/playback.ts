@@ -59,8 +59,14 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
     });
     next.onError((message) => {
       store.setState({ error: message });
-      // Si lo que falla es una canción, el motor sigue con la anterior.
-      if (message === es.audio.songFailed || !store.getState().playing) return;
+      if (message === es.audio.songFailed) {
+        // El motor sigue con la canción anterior: lo enviado ya no dice qué tiene cargado.
+        // Se reenvía con la próxima acción, no aquí: si la rechaza siempre, sería un bucle.
+        inputs = null;
+        loaded = null;
+        return;
+      }
+      if (!store.getState().playing) return;
       interrupted = true;
       next.stop();
       store.setState({ playing: false });
@@ -80,9 +86,11 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
       inputs.audition === audition;
     if (loaded && same) return loaded;
     const compiled = compilePattern(song, patternId, { audition, loop });
-    if (!loaded || !sameWords(compiled.words, loaded.words)) player.load(compiled.words);
+    const changed = !loaded || !sameWords(compiled.words, loaded.words);
     inputs = { song, patternId, loop, audition };
     loaded = compiled;
+    // Lo último: `load` puede avisar de un fallo en el acto y olvidar lo recién anotado.
+    if (changed) player.load(compiled.words);
     return compiled;
   }
 

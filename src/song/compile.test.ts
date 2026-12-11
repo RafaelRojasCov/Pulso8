@@ -1,4 +1,5 @@
 import { describe, expect, test } from 'vitest';
+import { bytesToBase64 } from './base64';
 import { compilePattern } from './compile';
 import { createInstrument, createNote, createSong } from './factory';
 import type { Song } from './types';
@@ -255,6 +256,52 @@ describe('compilePattern', () => {
     expect(out.words[8]).toBe(2);
     const base = HEADER + 5 * TRACK_WORDS + out.auditionIndex * INSTRUMENT_WORDS;
     expect(out.words[base + 140]).toBe(1);
+  });
+
+  /** Los bytes del sample `n` del bloque de samples. */
+  function sampleBytes(words: Int32Array, n: number): number[] {
+    let at = parse(words).expectedLength;
+    for (let i = 0; ; i++) {
+      const length = words[at]!;
+      const body = Array.from(words.slice(at + 1, at + 1 + Math.ceil(length / 4)));
+      if (i === n) {
+        return body.flatMap((w) => [w & 255, (w >> 8) & 255, (w >> 16) & 255, (w >>> 24) & 255]).slice(0, length);
+      }
+      at += 1 + body.length;
+    }
+  }
+
+  test('los samples propios de la canción suenan, sin depender de lo instalado', () => {
+    const { song, pattern, ids } = setup();
+    const own = [1, 2, 3, 4, 5, 250];
+    song.samples['pack:p/golpe#1'] = bytesToBase64(new Uint8Array(own));
+    song.tracks[4]!.kit!.push({
+      id: 'h2',
+      name: 'Golpe',
+      pitch: 15,
+      instrument: createInstrument('Golpe', 'dpcm', { sampleId: 'pack:p/golpe#1' }),
+    });
+    pattern.notes.push(createNote({ trackId: ids[4]!, start: 0, length: 24, pitch: 1 }));
+    const out = compile(song);
+    expect(out.words[8]).toBe(2);
+    const sampleOf = (i: number) => out.words[HEADER + 5 * TRACK_WORDS + i * INSTRUMENT_WORDS + 140]!;
+    expect(out.kitInstrument[4]!.map(sampleOf)).toEqual([0, 1]);
+    expect(sampleBytes(out.words, 0)).toEqual(Array.from(SAMPLES.bombo!));
+    expect(sampleBytes(out.words, 1)).toEqual(own);
+  });
+
+  test('la audición de un sonido de paquete lleva el sample que trae', () => {
+    const { song } = setup();
+    const audition = createInstrument('Golpe', 'dpcm', { sampleId: 'pack:p/golpe#1' });
+    const own = [9, 8, 7];
+    const out = compile(song, { audition, auditionSamples: { 'pack:p/golpe#1': bytesToBase64(new Uint8Array(own)) } });
+    expect(out.words[8]).toBe(2);
+    const base = HEADER + 5 * TRACK_WORDS + out.auditionIndex * INSTRUMENT_WORDS;
+    expect(out.words[base + 140]).toBe(1);
+    expect(sampleBytes(out.words, 1)).toEqual(own);
+    // Sin el sample, la audición queda sin sonido de sample, como un id desconocido.
+    const without = compile(song, { audition });
+    expect(without.words[HEADER + 5 * TRACK_WORDS + without.auditionIndex * INSTRUMENT_WORDS + 140]).toBe(-1);
   });
 
   test('patrón inexistente lanza un error claro', () => {

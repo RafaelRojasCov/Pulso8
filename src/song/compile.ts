@@ -1,4 +1,5 @@
 import type { DrumHit, Instrument, Macro, Note, Song, TrackKind } from './types';
+import { base64ToBytes } from './base64';
 import { SAMPLES } from './samples';
 import { isDrumKind, patternTicks } from './types';
 
@@ -70,11 +71,28 @@ export function resolveSimultaneous(notes: Note[], drum: boolean): Note[] {
   return [...winners.values()].sort((a, b) => a.start - b.start);
 }
 
-export function compilePattern(
-  song: Song,
-  patternId: string,
-  opts: { audition?: Instrument; loop?: boolean } = {},
-): Compiled {
+/** Bytes ya leídos de los samples en base64: la canción se compila con cada cambio. */
+const decoded = new Map<string, Uint8Array | null>();
+
+function decode(data: string): Uint8Array | null {
+  let bytes = decoded.get(data);
+  if (bytes === undefined) {
+    if (decoded.size >= 64) decoded.clear();
+    bytes = base64ToBytes(data);
+    decoded.set(data, bytes && bytes.length > 0 ? bytes : null);
+  }
+  return bytes ?? null;
+}
+
+export interface CompileOptions {
+  /** Sonido que se escucha suelto (biblioteca o teclado); va el último. */
+  audition?: Instrument;
+  /** Samples que trae ese sonido (uno de un paquete aún no puesto en la canción), en base64 por id. */
+  auditionSamples?: Record<string, string>;
+  loop?: boolean;
+}
+
+export function compilePattern(song: Song, patternId: string, opts: CompileOptions = {}): Compiled {
   const pattern = song.patterns.find((p) => p.id === patternId);
   if (!pattern) throw new Error(`Patrón inexistente: ${patternId}`);
   const ticks = patternTicks(pattern, song.beatsPerBar);
@@ -140,15 +158,32 @@ export function compilePattern(
   notes.sort((a, b) => a.start - b.start || a.track - b.track);
 
   // Solo viajan los samples que algún instrumento usa; un id desconocido queda sin sample (-1).
-  const sampleIds: string[] = [];
-  const sampleIndex = (instrument: Instrument): number => {
-    const id = instrument.sampleId;
-    if (id === undefined || !Object.hasOwn(SAMPLES, id)) return -1;
-    if (!sampleIds.includes(id)) sampleIds.push(id);
-    return sampleIds.indexOf(id);
+  // Primero los propios de la canción (de paquetes), luego los de Pulso8 y por último los que trae
+  // el sonido que se escucha.
+  const own = song.samples ?? {};
+  const bytesOf = (id: string, audition: boolean): Uint8Array | null => {
+    if (Object.hasOwn(own, id)) return decode(own[id]!);
+    if (Object.hasOwn(SAMPLES, id)) return SAMPLES[id]!;
+    if (audition && opts.auditionSamples && Object.hasOwn(opts.auditionSamples, id)) {
+      return decode(opts.auditionSamples[id]!);
+    }
+    return null;
   };
-  const instrumentBlock = instruments.flatMap((instrument) =>
-    instrumentWords(instrument, sampleIndex(instrument)),
+  const sampleIds: string[] = [];
+  const sampleData: Uint8Array[] = [];
+  const sampleIndex = (instrument: Instrument, audition = false): number => {
+    const id = instrument.sampleId;
+    if (id === undefined) return -1;
+    const known = sampleIds.indexOf(id);
+    if (known >= 0) return known;
+    const bytes = bytesOf(id, audition);
+    if (bytes === null) return -1;
+    sampleIds.push(id);
+    sampleData.push(bytes);
+    return sampleIds.length - 1;
+  };
+  const instrumentBlock = instruments.flatMap((instrument, i) =>
+    instrumentWords(instrument, sampleIndex(instrument, i === auditionIndex)),
   );
 
   const words: number[] = new Array<number>(HEADER_WORDS).fill(0);
@@ -170,7 +205,7 @@ export function compilePattern(
   for (const n of notes) {
     words.push(n.track, n.start, n.length, n.pitch, n.velocity, n.instrument);
   }
-  for (const id of sampleIds) words.push(...sampleWords(SAMPLES[id]!));
+  for (const bytes of sampleData) words.push(...sampleWords(bytes));
   return {
     words: Int32Array.from(words),
     auditionIndex,

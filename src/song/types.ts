@@ -70,8 +70,8 @@ export interface Pattern {
 
 export interface Song {
   format: 'pulso8';
-  /** 2: volumen de pista en % (en la 1 iba de 0 a 15). */
-  version: 2;
+  /** 2: volumen de pista en % (en la 1 iba de 0 a 15). 3: la canción guarda sus samples propios. */
+  version: 3;
   title: string;
   bpm: number;
   beatsPerBar: 3 | 4;
@@ -79,6 +79,12 @@ export interface Song {
   output: 'clean' | 'tv';
   tracks: Track[];
   patterns: Pattern[];
+  /**
+   * Samples DPCM que no son de Pulso8 (los de los paquetes de sonidos), en base64 por id: la
+   * canción lleva consigo todo lo que suena y no depende de lo que haya instalado. Un `sampleId`
+   * se busca primero aquí y luego en los incorporados (`SAMPLES`).
+   */
+  samples: Record<string, string>;
 }
 
 export const TICKS_PER_STEP = 24;

@@ -3,7 +3,8 @@ import { describe, expect, test } from 'vitest';
 import { createEngine } from '../audio/wasm';
 import { compilePattern } from './compile';
 import { createNote, createSong } from './factory';
-import { PRESETS, findPreset, sameSound } from './presets';
+import { BUILT_IN_PRESETS, DRUM_GROUPS, PRESETS, findPreset, sameSound } from './presets';
+import { parseSong, serializeSong } from './file';
 import { SAMPLES } from './samples';
 import { isDrumKind, type Macro } from './types';
 
@@ -47,6 +48,55 @@ describe('presets', () => {
       if (category !== 'efectos') expect(category === 'bateria').toBe(isDrumKind(i.kind));
       if (i.kind === 'dpcm') expect(SAMPLES[i.sampleId!]).toBeDefined();
       else expect(i.sampleId).toBeUndefined();
+    }
+  });
+
+  test('los incorporados son el registro de la biblioteca', () => {
+    expect(PRESETS).toEqual(BUILT_IN_PRESETS);
+  });
+
+  test('hay 20 golpes nuevos, después de los de siempre y con nombres en español', () => {
+    const classic = ['Bombo', 'Caja', 'Tom', 'Caja de ruido', 'Chasquido', 'Hi-hat', 'Hi-hat abierto', 'Platillo'];
+    const added = [
+      ...['Caja corta', 'Caja larga', 'Caja con cola', 'Rimshot', 'Palmas', 'Shaker', 'Hi-hat pedal', 'Crash'],
+      ...['Tom de ruido agudo', 'Tom de ruido medio', 'Tom de ruido grave'],
+      ...['Bombo profundo', 'Bombo seco', 'Tom grave', 'Tom medio', 'Tom agudo', 'Timbal'],
+      ...['Cencerro', 'Palmas de estudio', 'Impacto'],
+    ];
+    expect(added).toHaveLength(20);
+    const names = PRESETS.map((p) => p.instrument.name);
+    for (const name of added) expect(names, name).toContain(name);
+    // Los de siempre siguen donde estaban, delante de los nuevos: lo que ofrece «Añadir golpe» no cambia.
+    const drumNames = PRESETS.filter((p) => p.category === 'bateria').map((p) => p.instrument.name);
+    expect(drumNames.slice(0, classic.length).sort()).toEqual([...classic].sort());
+    expect(PRESETS.find((p) => p.instrument.name === 'Impacto')!.category).toBe('efectos');
+  });
+
+  test('toda la batería está en un apartado conocido y los apartados tienen nombre', async () => {
+    const { es } = await import('../i18n/es');
+    for (const p of PRESETS.filter((x) => x.category === 'bateria')) {
+      expect(DRUM_GROUPS, p.instrument.name).toContain(p.group);
+      expect(es.sounds.groups[p.group!], p.instrument.name).toBeTruthy();
+    }
+    for (const group of DRUM_GROUPS) expect(PRESETS.some((p) => p.group === group)).toBe(true);
+  });
+
+  test('un golpe nuevo cabe en el formato: se guarda en un kit y se vuelve a abrir igual', () => {
+    const song = createSong();
+    const noise = song.tracks.find((t) => t.kind === 'noise')!;
+    const dpcm = song.tracks.find((t) => t.kind === 'dpcm')!;
+    const added = PRESETS.filter((p) => p.category === 'bateria');
+    for (const [track, kind] of [[noise, 'noise'], [dpcm, 'dpcm']] as const) {
+      track.kit = added
+        .filter((p) => p.instrument.kind === kind)
+        .slice(-8)
+        .map((p, i) => ({ id: `h${kind}${i}`, name: p.instrument.name, pitch: p.pitch, instrument: structuredClone(p.instrument) }));
+    }
+    const parsed = parseSong(serializeSong(song));
+    expect(parsed.ok).toBe(true);
+    if (parsed.ok) {
+      expect(parsed.song.tracks.find((t) => t.kind === 'noise')!.kit).toEqual(noise.kit);
+      expect(parsed.song.tracks.find((t) => t.kind === 'dpcm')!.kit).toEqual(dpcm.kit);
     }
   });
 

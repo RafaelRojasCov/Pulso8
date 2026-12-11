@@ -3,7 +3,7 @@ import { type KeyboardEvent, type PointerEvent, useEffect, useMemo, useRef, useS
 import { playback } from '../audio/playback';
 import { es } from '../i18n/es';
 import { PRESET_MIME, applyPreset, presetFits } from '../song/applyPreset';
-import { CATEGORIES, PRESETS, type Preset, sameSound } from '../song/presets';
+import { CATEGORIES, DRUM_GROUPS, PRESETS, type Preset, sameSound } from '../song/presets';
 import { useStudio } from '../song/store';
 import type { Track } from '../song/types';
 import { isDrumKind } from '../song/types';
@@ -15,6 +15,20 @@ import { setDraggedPreset } from './presetDrag';
 
 /** Lo que dura un clic al escuchar; mantener pulsado dura lo que se mantenga. */
 const AUDITION_MS = 400;
+
+/** Los sonidos de una categoría repartidos en sus apartados: los sueltos primero, y luego cada apartado en su orden. */
+function sections(presets: readonly Preset[]): Array<{ group: string | null; presets: Preset[] }> {
+  const keys = [...new Set(presets.flatMap((p) => (p.group ? [p.group] : [])))];
+  keys.sort((a, b) => {
+    const [x, y] = [DRUM_GROUPS.indexOf(a), DRUM_GROUPS.indexOf(b)];
+    return (x < 0 ? DRUM_GROUPS.length : x) - (y < 0 ? DRUM_GROUPS.length : y);
+  });
+  const loose = presets.filter((p) => !p.group);
+  return [
+    ...(loose.length > 0 ? [{ group: null, presets: loose }] : []),
+    ...keys.map((group) => ({ group, presets: presets.filter((p) => p.group === group) })),
+  ];
+}
 
 const list = new Intl.ListFormat('es', { style: 'long', type: 'conjunction' });
 
@@ -78,7 +92,11 @@ export function SoundLibrary() {
   const targetName = hit ? es.sounds.target(track.name, hit.name) : es.sounds.target(track.name);
 
   const groups = useMemo(
-    () => CATEGORIES.map((category) => ({ category, presets: PRESETS.filter((p) => p.category === category) })),
+    () =>
+      CATEGORIES.map((category) => ({
+        category,
+        sections: sections(PRESETS.filter((p) => p.category === category)),
+      })),
     [],
   );
 
@@ -128,42 +146,54 @@ export function SoundLibrary() {
       <h2 className="flex h-bar shrink-0 items-center px-4 text-title font-medium">{es.sounds.title}</h2>
       <p className="shrink-0 truncate px-4 pb-2 text-label text-ink-soft">{targetName}</p>
       <div ref={listRef} role="group" aria-label={es.sounds.list} className="min-h-0 flex-1 overflow-y-auto px-2 pb-2">
-        {groups.map(({ category, presets }) => (
+        {groups.map(({ category, sections }) => (
           <section key={category} aria-labelledby={`sounds-${category}`}>
             <h3 id={`sounds-${category}`} className="px-2 pt-3 pb-1 text-label font-medium text-ink-soft">
               {es.sounds.categories[category]}
             </h3>
-            <ul>
-              {presets.map((preset) => (
-                <PresetItem
-                  key={preset.instrument.id}
-                  preset={preset}
-                  fits={presetFits(preset, track)}
-                  forTracks={tracksFor(tracks, preset).map((t) => t.name)}
-                  inUse={current != null && sameSound(current, preset.instrument)}
-                  tabStop={tabStop === preset.instrument.id}
-                  onFocus={() => setTabStop(preset.instrument.id)}
-                  onKeyDown={(event) => move(event, preset)}
-                  onKeyUp={(event) => {
-                    if (event.code === 'Space') {
-                      event.preventDefault();
-                      audition.release(preset.instrument.id);
-                    }
-                  }}
-                  onPress={() => listen(preset)}
-                  onRelease={audition.release}
-                  onTap={() => {
-                    listen(preset);
-                    audition.release(preset.instrument.id);
-                  }}
-                  onDragStart={() => {
-                    audition.stop();
-                    setDraggedPreset({ preset, onlyThisPattern: onlyPattern });
-                  }}
-                  onUse={() => use(preset)}
-                />
-              ))}
-            </ul>
+            {sections.map(({ group, presets }) => (
+              <div key={group ?? ''}>
+                {group && (
+                  <h4
+                    id={`sounds-${category}-${group}`}
+                    className="px-2 pt-2 pb-0.5 text-label text-ink-soft opacity-80"
+                  >
+                    {es.sounds.groups[group] ?? group}
+                  </h4>
+                )}
+                <ul aria-labelledby={group ? `sounds-${category}-${group}` : undefined}>
+                  {presets.map((preset) => (
+                    <PresetItem
+                      key={preset.instrument.id}
+                      preset={preset}
+                      fits={presetFits(preset, track)}
+                      forTracks={tracksFor(tracks, preset).map((t) => t.name)}
+                      inUse={current != null && sameSound(current, preset.instrument)}
+                      tabStop={tabStop === preset.instrument.id}
+                      onFocus={() => setTabStop(preset.instrument.id)}
+                      onKeyDown={(event) => move(event, preset)}
+                      onKeyUp={(event) => {
+                        if (event.code === 'Space') {
+                          event.preventDefault();
+                          audition.release(preset.instrument.id);
+                        }
+                      }}
+                      onPress={() => listen(preset)}
+                      onRelease={audition.release}
+                      onTap={() => {
+                        listen(preset);
+                        audition.release(preset.instrument.id);
+                      }}
+                      onDragStart={() => {
+                        audition.stop();
+                        setDraggedPreset({ preset, onlyThisPattern: onlyPattern });
+                      }}
+                      onUse={() => use(preset)}
+                    />
+                  ))}
+                </ul>
+              </div>
+            ))}
           </section>
         ))}
       </div>

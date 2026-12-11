@@ -1,7 +1,7 @@
 import { defineConfig, devices } from '@playwright/test';
 
-/** Puerto propio: el 1420 es del servidor de desarrollo. */
-const PORT = 4799;
+/** Puerto propio (el 1420 es del servidor de desarrollo); PULSO8_E2E_PORT lo cambia para correr varias copias a la vez. */
+const PORT = Number(process.env.PULSO8_E2E_PORT ?? 4799);
 
 export default defineConfig({
   testDir: 'e2e',

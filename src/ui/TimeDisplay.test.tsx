@@ -9,6 +9,8 @@ const fake = vi.hoisted(() => ({
   frame: (_: PlayerFrame) => {},
   error: (_: string) => {},
   sampleRate: 48_000 as number | null,
+  /** Saltos que ha recibido el motor falso: los cuadros que manda lo dicen, como el de verdad. */
+  seeks: 0,
 }));
 
 vi.mock('../audio/playback', async (original) => {
@@ -22,6 +24,9 @@ vi.mock('../audio/playback', async (original) => {
       play() {},
       pause() {},
       resume() {},
+      seek() {
+        fake.seeks += 1;
+      },
       stop() {},
       preview() {},
       previewOff() {},
@@ -50,7 +55,7 @@ const { TimeDisplay } = await import('./TimeDisplay');
 
 const t = es.time;
 const send = (playing: boolean, tick: number, paused = false) =>
-  act(() => fake.frame({ tick, playing, paused, scopes: [] }));
+  act(() => fake.frame({ tick, playing, paused, seeks: fake.seeks, scopes: [] }));
 const now = () => screen.getByTestId('time-now').textContent;
 const total = () => screen.getByTestId('time-total').textContent;
 const secondsAt = (tick: number) => formatTime(playback.positionAt(tick).seconds);
@@ -76,6 +81,36 @@ describe('parado', () => {
     expect(total()).not.toBe('00:00.000');
     expect(screen.getByRole('group', { name: t.label })).toBeTruthy();
     expect(screen.getByTestId('time-now').parentElement!.className).toContain('tabular-nums');
+  });
+});
+
+describe('al mover el cabezal a mano', () => {
+  test('parado: el temporizador enseña ese tiempo en el acto, y Detener lo devuelve a cero', () => {
+    render(<TimeDisplay />);
+    act(() => playback.seek(192));
+    expect(now()).toBe(secondsAt(192));
+    expect(now()).not.toBe('00:00.000');
+    // Los cuadros del motor, antes y después de saltar, no lo mueven de ahí.
+    act(() => fake.frame({ tick: 0, playing: false, paused: false, seeks: fake.seeks - 1, scopes: [] }));
+    expect(now()).toBe(secondsAt(192));
+    send(false, 192, true);
+    expect(now()).toBe(secondsAt(192));
+    act(() => playback.stop());
+    expect(now()).toBe('00:00.000');
+  });
+
+  test('en pausa: cambia el tiempo; sonando: pasa a ser el del punto nuevo y sigue desde ahí', () => {
+    render(<TimeDisplay />);
+    act(() => playback.toggle());
+    send(true, 96);
+    act(() => playback.toggle());
+    send(false, 100, true);
+    act(() => playback.seek(288));
+    expect(now()).toBe(secondsAt(288));
+    act(() => playback.toggle());
+    send(true, 288);
+    act(() => playback.seek(48));
+    expect(now()).toBe(secondsAt(48));
   });
 });
 

@@ -27,6 +27,7 @@ function playbackWords(song: Song, audition = false): Int32Array {
     play: () => {},
     pause: () => {},
     resume: () => {},
+    seek: () => {},
     sampleRate: 48_000,
     stop: () => {},
     preview: () => {},

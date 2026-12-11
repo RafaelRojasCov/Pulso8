@@ -5,7 +5,7 @@ import { noteFates } from '../../song/sounding';
 import { NEW_VELOCITY } from '../../song/steps';
 import { useStudio } from '../../song/store';
 import { patternTicks, TICKS_PER_BEAT, TICKS_PER_STEP, type Track } from '../../song/types';
-import { Playhead } from '../components/Playhead';
+import { Playhead, PlayheadHandle } from '../components/Playhead';
 import { useFollowPlayhead } from '../follow';
 import { trackColor } from '../kinds';
 import { useElementWidth } from '../useElementWidth';
@@ -108,13 +108,14 @@ export function RollEditor({ track, patternId, following }: RollEditorProps) {
         style={{ scrollPadding: `${RULER_HEIGHT}px 0 ${bottom}px ${KEYS_WIDTH}px` }}
       >
         <div className="relative" style={{ width: KEYS_WIDTH + width }}>
-          <div className="sticky top-0 z-20 flex bg-panel text-label text-ink-soft" style={{ height: RULER_HEIGHT }} aria-hidden>
-            <span className="sticky left-0 z-10 shrink-0 border-r border-edge bg-panel" style={{ width: KEYS_WIDTH }} />
+          <div className="sticky top-0 z-20 flex bg-panel text-label text-ink-soft" style={{ height: RULER_HEIGHT }}>
+            <span aria-hidden className="sticky left-0 z-10 shrink-0 border-r border-edge bg-panel" style={{ width: KEYS_WIDTH }} />
             {Array.from({ length: bars }, (_, bar) => (
-              <span key={bar} className="shrink-0 overflow-hidden border-l border-edge pl-1.5 leading-5" style={{ width: stepsPerBar * step }}>
+              <span key={bar} aria-hidden className="shrink-0 overflow-hidden border-l border-edge pl-1.5 leading-5" style={{ width: stepsPerBar * step }}>
                 {bar + 1}
               </span>
             ))}
+            <PlayheadHandle pixelsPerTick={pixelsPerTick} offset={KEYS_WIDTH} ticks={ticks} />
           </div>
           <div className="flex">
             <Keyboard track={track} geometry={geometry} scale={scale} />

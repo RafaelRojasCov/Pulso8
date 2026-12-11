@@ -2,7 +2,7 @@ import { type KeyboardEvent, useMemo, useRef } from 'react';
 import { es } from '../../i18n/es';
 import { useStudio } from '../../song/store';
 import { patternTicks, TICKS_PER_STEP } from '../../song/types';
-import { Playhead } from '../components/Playhead';
+import { Playhead, PlayheadHandle } from '../components/Playhead';
 import { useFollowPlayhead } from '../follow';
 import { trackColor } from '../kinds';
 import { useElementWidth } from '../useElementWidth';
@@ -67,6 +67,7 @@ export function PatternView({ onOpenRoll }: { onOpenRoll: () => void }) {
               {bar + 1}
             </span>
           ))}
+          <PlayheadHandle pixelsPerTick={stepWidth / TICKS_PER_STEP} offset={HEAD_WIDTH} ticks={ticks} />
         </div>
         {tracks.map((track, index) => (
           <TrackRow

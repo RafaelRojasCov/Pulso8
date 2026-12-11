@@ -37,6 +37,9 @@ class FakePlayer implements PlayerLike {
   resume() {
     this.log.push('resume');
   }
+  seek(tick: number) {
+    this.log.push(`seek ${tick}`);
+  }
   stop() {
     this.log.push('stop');
   }
@@ -75,8 +78,8 @@ function setup(hasGesture = true) {
   });
   const s = () => studio.getState();
   const state = () => playback.store.getState();
-  const frame = (playing: boolean, tick = 0, paused = false) =>
-    players.at(-1)!.frame({ tick, playing, paused, scopes: [] });
+  const frame = (playing: boolean, tick = 0, paused = false, seeks = 0) =>
+    players.at(-1)!.frame({ tick, playing, paused, seeks, scopes: [] });
   return { playback, players, player: players[0]!, studio, s, state, frame };
 }
 
@@ -307,6 +310,140 @@ describe('reproducir', () => {
     frame(true, 3);
     expect(ticks).toEqual([1, 2]);
     expect(changes).not.toHaveBeenCalled();
+  });
+});
+
+describe('saltar a otro punto (seek)', () => {
+  /** Un patrón de 1 compás en 4/4: 384 ticks. */
+  const END = 384;
+
+  test('parado: queda en pausa en ese punto, sin reproducir, y Detener vuelve al principio', () => {
+    const { player, playback, state, frame, s } = setup();
+    playback.seek(192);
+    expect(player.log.at(-1)).toBe('seek 192');
+    expect(player.log).not.toContain('play 0');
+    expect(state()).toMatchObject({ playing: false, paused: true });
+    expect(playback.position()).toMatchObject({ status: 'paused', tick: 192, seconds: ticksToSeconds(192, s().song.bpm), settled: false });
+    // Cuadros de antes del salto (parado, o un tick viejo): no lo estropean.
+    frame(false, 0, false, 0);
+    expect(playback.position()).toMatchObject({ status: 'paused', tick: 192, settled: false });
+    // El primero que lo confirma.
+    frame(false, 192, true, 1);
+    expect(playback.position()).toMatchObject({ status: 'paused', tick: 192, settled: true });
+    // Reproducir/Pausa sigue desde ahí: reanuda, no empieza de cero.
+    playback.toggle();
+    expect(player.log.at(-1)).toBe('resume');
+    expect(player.log.filter((entry) => entry.startsWith('play'))).toEqual([]);
+    expect(state()).toMatchObject({ playing: true, paused: false });
+    playback.pause();
+    playback.stop();
+    expect(playback.position()).toMatchObject({ status: 'stopped', tick: 0 });
+    playback.seek(96);
+    playback.stop();
+    expect(state()).toMatchObject({ playing: false, paused: false });
+    expect(playback.position().tick).toBe(0);
+  });
+
+  test('parado: arranca el motor (el salto es un gesto) y le manda la canción antes', () => {
+    const { player, playback } = setup();
+    playback.seek(96);
+    expect(player.log).toEqual(['load', 'start', 'seek 96']);
+  });
+
+  test('en pausa: cambia el punto de pausa y reanudar sigue desde el nuevo', () => {
+    const { player, playback, state, frame } = setup();
+    playback.toggle();
+    frame(true, 100);
+    playback.toggle();
+    frame(false, 105, true);
+    playback.seek(250);
+    expect(player.log.at(-1)).toBe('seek 250');
+    expect(state()).toMatchObject({ playing: false, paused: true });
+    // El cuadro de pausa anterior al salto no devuelve el cabezal al sitio viejo.
+    frame(false, 105, true, 0);
+    expect(playback.position()).toMatchObject({ tick: 250, settled: false });
+    frame(false, 250, true, 1);
+    expect(playback.position()).toMatchObject({ tick: 250, settled: true });
+    playback.toggle();
+    expect(player.log.slice(-2)).toEqual(['start', 'resume']);
+    expect(player.log.filter((entry) => entry.startsWith('play'))).toEqual(['play 0']);
+  });
+
+  test('sonando: sigue sonando, salta al punto nuevo y no cambia de estado', () => {
+    const { player, playback, state, frame } = setup();
+    playback.toggle();
+    frame(true, 40);
+    playback.seek(300);
+    expect(player.log.at(-1)).toBe('seek 300');
+    expect(state()).toMatchObject({ playing: true, paused: false });
+    expect(playback.position()).toMatchObject({ status: 'playing', tick: 300, settled: true });
+    // Los cuadros que ya venían en camino llevan el tick viejo: se ven en el punto nuevo.
+    const seen: { tick: number; playing: boolean }[] = [];
+    playback.onFrame((f) => seen.push({ tick: f.tick, playing: f.playing }));
+    frame(true, 44, false, 0);
+    expect(seen).toEqual([{ tick: 300, playing: true }]);
+    expect(playback.position().tick).toBe(300);
+    frame(true, 300.5, false, 1);
+    expect(seen.at(-1)).toEqual({ tick: 300.5, playing: true });
+    expect(playback.position().tick).toBe(300.5);
+  });
+
+  test('varios saltos seguidos: solo vale el cuadro posterior al último', () => {
+    const { playback, frame } = setup();
+    playback.toggle();
+    frame(true, 10);
+    playback.seek(100);
+    playback.seek(200);
+    frame(true, 100.2, false, 1);
+    expect(playback.position().tick).toBe(200);
+    frame(true, 200.1, false, 2);
+    expect(playback.position().tick).toBe(200.1);
+  });
+
+  test('se acota al principio y al final del patrón, y lo que no es un número va al principio', () => {
+    const { player, playback } = setup();
+    playback.seek(-30);
+    expect(player.log.at(-1)).toBe('seek 0');
+    playback.seek(END + 500);
+    expect(player.log.at(-1)).toBe(`seek ${END}`);
+    playback.seek(Number.NaN);
+    expect(player.log.at(-1)).toBe('seek 0');
+    playback.seek(Number.POSITIVE_INFINITY);
+    expect(player.log.at(-1)).toBe('seek 0');
+  });
+
+  test('sin repetir, saltar sonando al final termina la reproducción como al llegar al final', () => {
+    const { playback, state, frame } = setup();
+    playback.setLoop(false);
+    playback.toggle();
+    frame(true, 40);
+    playback.seek(END);
+    frame(true, END, false, 1);
+    // El motor, al llegar al final sin repetir, vuelve al principio y se para.
+    frame(false, 0, false, 1);
+    expect(state()).toMatchObject({ playing: false, paused: false });
+    expect(playback.position()).toMatchObject({ status: 'stopped', tick: 0 });
+  });
+
+  test('cambiar de patrón en pausa tras un salto vuelve al principio', () => {
+    const { playback, s, state } = setup();
+    s().edit((song) => void song.patterns.push(createPattern('Otro', 2)));
+    playback.seek(100);
+    s().selectPattern(s().song.patterns[1]!.id);
+    expect(state()).toMatchObject({ playing: false, paused: false });
+    expect(playback.position().tick).toBe(0);
+  });
+
+  test('reintentar tras un fallo empieza a contar saltos de nuevo', () => {
+    const { players, playback, frame } = setup();
+    playback.seek(100);
+    playback.retry();
+    playback.seek(50);
+    expect(players).toHaveLength(2);
+    frame(false, 50, true, 0);
+    expect(playback.position()).toMatchObject({ tick: 50, settled: false });
+    frame(false, 50, true, 1);
+    expect(playback.position()).toMatchObject({ tick: 50, settled: true });
   });
 });
 

@@ -590,6 +590,238 @@ fn pausing_and_resuming_do_not_click() {
     assert!(swing(&resumed[1_000..]) > 0.05, "vuelve a sonar");
 }
 
+// --- Saltar a otro punto (seek) ---
+
+/// Muestras que tarda en terminar el fundido de un salto mientras suena: lo que pasa hasta que
+/// la posición vuelve a avanzar (a 48 kHz, 0,003 s son 144; más la muestra en que ya está a cero).
+fn seek_fade_samples(engine: &mut Engine, at: f64) -> usize {
+    for n in 1..2_000 {
+        render(engine, 1);
+        if engine.position() != at {
+            return n;
+        }
+    }
+    panic!("el salto no terminó");
+}
+
+#[test]
+fn seek_while_paused_moves_the_pause_point_and_resume_follows_from_it() {
+    // Una nota que cubre el tick 200 y otra que empieza en el 240.
+    let mut engine = engine(&Song::with_notes(&[(0, 192, 96, 69), (2, 240, 48, 45)]));
+    engine.play(0.0);
+    render(&mut engine, 12_000);
+    engine.pause();
+    render(&mut engine, 4_800);
+    engine.seek(200.0);
+    assert!(engine.is_paused() && !engine.is_playing());
+    assert_eq!(engine.position(), 200.0);
+    // En pausa sigue sin sonar nada y la posición no se mueve.
+    assert!(peak(&render(&mut engine, 4_800)) < 1e-3);
+    assert_eq!(engine.position(), 200.0);
+    engine.resume();
+    assert!(engine.is_playing());
+    render(&mut engine, 2_000);
+    assert!(sounds(&engine, 0), "la nota que cubre el punto vuelve a sonar");
+    assert!(!sounds(&engine, 2));
+    // La del 240 empieza a su hora: faltan 40 ticks (10 000 muestras).
+    render(&mut engine, 8_000 - 2_000);
+    assert!(!sounds(&engine, 2));
+    render(&mut engine, 4_000);
+    assert!(sounds(&engine, 2));
+    // Exacto a la muestra: 200 + 12 000 muestras * 0,004.
+    assert!((engine.position() - (200.0 + 12_000.0 * 0.004)).abs() < 1e-6);
+}
+
+#[test]
+fn seek_while_stopped_pauses_at_that_point_and_stop_goes_back_to_the_start() {
+    let mut engine = engine(&Song::with_notes(&[(0, 0, 384, 69)]));
+    engine.seek(150.0);
+    assert!(engine.is_paused() && !engine.is_playing());
+    assert_eq!(engine.position(), 150.0);
+    assert!(peak(&render(&mut engine, 4_800)) < 1e-3);
+    assert_eq!(engine.position(), 150.0);
+    engine.resume();
+    render(&mut engine, 4_800);
+    assert!(sounds(&engine, 0));
+    assert!((engine.position() - (150.0 + 4_800.0 * 0.004)).abs() < 1e-6);
+    engine.pause();
+    engine.stop();
+    assert!(!engine.is_playing() && !engine.is_paused());
+    assert_eq!(engine.position(), 0.0);
+
+    // Parado de nuevo: salta, y Detener vuelve al principio sin pasar por la reproducción.
+    engine.seek(96.0);
+    assert!(engine.is_paused());
+    engine.stop();
+    assert!(!engine.is_paused());
+    assert_eq!(engine.position(), 0.0);
+    // Y reproducir desde el principio suena con normalidad.
+    engine.play(0.0);
+    render(&mut engine, 2_000);
+    assert!(swing(&render(&mut engine, 4_800)) > 0.05);
+}
+
+#[test]
+fn seek_while_playing_fades_out_then_continues_exactly_from_the_new_tick() {
+    let mut song = Song::with_notes(&[(0, 0, 384, 69), (2, 192, 96, 45)]);
+    song.tv = false;
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    render(&mut engine, 12_000);
+    engine.seek(192.0);
+    // La posición que se lee ya es la nueva y sigue siendo la de un motor que suena.
+    assert!(engine.is_playing() && !engine.is_paused());
+    assert_eq!(engine.position(), 192.0);
+    let fade = seek_fade_samples(&mut engine, 192.0);
+    assert!((144..=146).contains(&fade), "{fade}");
+    // La posición avanza desde el punto, muestra a muestra, sin saltos ni retrasos.
+    let after = engine.position();
+    assert!((after - (192.0 + 0.004)).abs() < 1e-9, "{after}");
+    render(&mut engine, 4_999);
+    assert!((engine.position() - (192.0 + 5_000.0 * 0.004)).abs() < 1e-6);
+    // La nota que empieza justo en el punto suena, y la que lo cubría también.
+    assert!(sounds(&engine, 0) && sounds(&engine, 2));
+}
+
+#[test]
+fn seek_while_playing_leaves_no_hanging_notes_and_retriggers_the_ones_that_cover_the_point() {
+    let mut engine = engine(&dense_song());
+    engine.play(0.0);
+    render(&mut engine, 30_000);
+    // El tick 21 cae en el hueco entre dos semicorcheas (duran 20 de 24): no debe sonar nada.
+    engine.seek(21.0);
+    let out = render(&mut engine, 400);
+    // Sin rastro de lo anterior: ni notas ni la cola de continua que dejan los filtros.
+    assert!(peak(&out[300..]) < 1e-3, "calla del todo antes de seguir");
+    for track in 0..5 {
+        assert!(!sounds(&engine, track), "pista {track} colgada");
+    }
+    // El 24 llega a su hora: (24 - 21) / 0,004 = 750 muestras tras el salto.
+    render(&mut engine, 1_200);
+    assert!(sounds(&engine, 0) && sounds(&engine, 2));
+    // Un salto en mitad de las notas las vuelve a disparar desde su principio.
+    engine.seek(30.0);
+    render(&mut engine, 600);
+    assert!(sounds(&engine, 0) && sounds(&engine, 2));
+    // Y al parar no queda ninguna.
+    engine.stop();
+    render(&mut engine, 2_000);
+    for track in 0..5 {
+        assert!(!sounds(&engine, track), "pista {track} colgada");
+    }
+}
+
+#[test]
+fn seeking_does_not_click() {
+    let mut song = Song::with_notes(&[(0, 0, 384, 69), (2, 0, 384, 45), (3, 0, 384, 7)]);
+    song.tv = false;
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    render(&mut engine, 12_000);
+    let natural = max_step(&render(&mut engine, 12_000));
+    engine.seek(300.0);
+    let jumped = render(&mut engine, 12_000);
+    assert!(
+        max_step(&jumped) <= natural * 1.05,
+        "{} contra {natural}",
+        max_step(&jumped)
+    );
+    // Un fundido, no un corte: aún suena al principio y luego hay silencio exacto.
+    assert!(peak(&jumped[..16]) > 0.05);
+    assert!(swing(&jumped[2_000..]) > 0.05, "vuelve a sonar");
+    // Varios saltos seguidos tampoco hacen clic.
+    for to in [10.0, 90.0, 40.0, 350.0] {
+        engine.seek(to);
+        let out = render(&mut engine, 30);
+        assert!(max_step(&out) <= natural * 1.05);
+    }
+    let settled = render(&mut engine, 12_000);
+    assert!(max_step(&settled) <= natural * 1.05);
+}
+
+#[test]
+fn the_last_of_several_seeks_wins_and_pause_or_stop_cancel_the_jump() {
+    let mut engine = engine(&Song::with_notes(&[(0, 0, 384, 69)]));
+    engine.play(0.0);
+    render(&mut engine, 12_000);
+    engine.seek(100.0);
+    render(&mut engine, 20);
+    engine.seek(250.0);
+    assert_eq!(engine.position(), 250.0);
+    assert!(seek_fade_samples(&mut engine, 250.0) > 100);
+    assert!(engine.position() > 250.0 && engine.position() < 252.0);
+
+    // Pausar en pleno salto: se queda en el punto nuevo, en pausa.
+    render(&mut engine, 500);
+    engine.seek(40.0);
+    render(&mut engine, 50);
+    engine.pause();
+    assert!(engine.is_paused() && !engine.is_playing());
+    render(&mut engine, 4_800);
+    assert_eq!(engine.position(), 40.0);
+    engine.resume();
+    render(&mut engine, 4_800);
+    assert!((engine.position() - (40.0 + 4_800.0 * 0.004)).abs() < 1e-6);
+
+    // Parar en pleno salto: vuelve al principio y no se reanuda solo.
+    render(&mut engine, 500);
+    engine.seek(300.0);
+    render(&mut engine, 50);
+    engine.stop();
+    assert_eq!(engine.position(), 0.0);
+    render(&mut engine, 4_800);
+    assert!(!engine.is_playing() && !engine.is_paused());
+    assert_eq!(engine.position(), 0.0);
+    assert!(peak(&render(&mut engine, 4_800)) < 1e-3);
+
+    // Tocar en pleno salto empieza de nuevo donde se pida.
+    engine.play(0.0);
+    render(&mut engine, 12_000);
+    engine.seek(300.0);
+    render(&mut engine, 50);
+    engine.play(10.0);
+    render(&mut engine, 4_800);
+    assert!((engine.position() - (10.0 + 4_800.0 * 0.004)).abs() < 1e-6);
+}
+
+#[test]
+fn seek_is_clamped_to_the_pattern_and_ignores_bad_values() {
+    let mut engine = engine(&Song::with_notes(&[(0, 0, 384, 69)]));
+    engine.seek(-50.0);
+    assert_eq!(engine.position(), 0.0);
+    engine.seek(1_000_000.0);
+    assert_eq!(engine.position(), 384.0);
+    engine.seek(f64::NAN);
+    assert_eq!(engine.position(), 0.0);
+    engine.seek(f64::INFINITY);
+    assert_eq!(engine.position(), 0.0);
+    // Reanudar en el mismísimo final da la vuelta al principio (el patrón se repite).
+    engine.seek(384.0);
+    engine.resume();
+    assert!(engine.is_playing());
+    assert!(engine.position() < 1.0);
+
+    // Sin canción cargada, no hace nada.
+    let mut empty = Engine::new(48_000.0);
+    empty.seek(100.0);
+    assert!(!empty.is_paused() && !empty.is_playing());
+    assert_eq!(empty.position(), 0.0);
+}
+
+#[test]
+fn seek_to_the_end_without_repeating_stops_like_reaching_the_end() {
+    let mut song = Song::with_notes(&[(0, 0, 384, 69)]);
+    song.looping = false;
+    let mut engine = engine(&song);
+    engine.play(0.0);
+    render(&mut engine, 12_000);
+    engine.seek(384.0);
+    render(&mut engine, 2_000);
+    assert!(!engine.is_playing() && !engine.is_paused());
+    assert_eq!(engine.position(), 0.0);
+    assert!(peak(&render(&mut engine, 4_800)) < 1e-3);
+}
+
 #[test]
 fn stop_while_playing_fades_out_instead_of_cutting() {
     let mut song = Song::with_notes(&[(0, 0, 384, 69), (2, 0, 384, 45)]);

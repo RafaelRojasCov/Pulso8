@@ -9,12 +9,24 @@ export function formatTime(seconds: number): string {
   return `${String(minutes).padStart(2, '0')}:${String(s).padStart(2, '0')}.${String(rest - s * 1000).padStart(3, '0')}`;
 }
 
-/** `compás.tiempo.paso`, los tres desde 1 (paso = semicorchea). */
-export function formatMusical(tick: number, beatsPerBar: number): string {
+/** Segundos que dura `ticks` al tempo `bpm` (96 ticks por negra). */
+export function ticksToSeconds(ticks: number, bpm: number): number {
+  return (ticks * 60) / (bpm * TICKS_PER_BEAT);
+}
+
+/** Compás, tiempo y paso (semicorchea) de un tick, los tres desde 1. */
+export function musicalParts(tick: number, beatsPerBar: number): { bar: number; beat: number; step: number } {
   const whole = Math.max(0, Math.floor(Number.isFinite(tick) ? tick : 0));
   const perBar = beatsPerBar * TICKS_PER_BEAT;
-  const bar = Math.floor(whole / perBar) + 1;
-  const beat = Math.floor((whole % perBar) / TICKS_PER_BEAT) + 1;
-  const step = Math.floor((whole % TICKS_PER_BEAT) / TICKS_PER_STEP) + 1;
+  return {
+    bar: Math.floor(whole / perBar) + 1,
+    beat: Math.floor((whole % perBar) / TICKS_PER_BEAT) + 1,
+    step: Math.floor((whole % TICKS_PER_BEAT) / TICKS_PER_STEP) + 1,
+  };
+}
+
+/** `compás.tiempo.paso`, los tres desde 1 (paso = semicorchea). */
+export function formatMusical(tick: number, beatsPerBar: number): string {
+  const { bar, beat, step } = musicalParts(tick, beatsPerBar);
   return `${String(bar).padStart(2, '0')}.${beat}.${step}`;
 }

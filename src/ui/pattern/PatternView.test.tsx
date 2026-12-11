@@ -27,6 +27,13 @@ const sound = vi.hoisted(() => ({
     sound.listeners.add(listener);
     return () => sound.listeners.delete(listener);
   },
+  seeks: new Set<(tick: number) => void>(),
+  onSeek: (listener: (tick: number) => void) => {
+    sound.seeks.add(listener);
+    return () => sound.seeks.delete(listener);
+  },
+  seek: vi.fn(),
+  position: () => ({ status: 'stopped', tick: 0 }),
 }));
 vi.mock('../../audio/playback', () => ({ playback: sound }));
 
@@ -265,7 +272,7 @@ describe('la vista sigue al cabezal', () => {
   /** La cabecera de las pistas y 240 px para diez pasos; un tick es un px. */
   const view = () => document.getElementById('patron')!;
   const send = (tick: number, playing = true, paused = false) =>
-    act(() => sound.listeners.forEach((l) => l({ tick, playing, paused, scopes: [] } satisfies PlayerFrame)));
+    act(() => sound.listeners.forEach((l) => l({ tick, playing, paused, seeks: 0, scopes: [] } satisfies PlayerFrame)));
   const start = () => sound.starts.forEach((l) => l({ playing: true }, { playing: false }));
   const scrollTo = (left: number) => {
     view().scrollLeft = left;
@@ -324,6 +331,34 @@ describe('la vista sigue al cabezal', () => {
     expect(view().scrollLeft).toBe(217);
   });
 
+  test('mover el cabezal a mano lo lleva a la vista, aunque se hubiera movido la vista a mano', () => {
+    const seek = (tick: number) => act(() => sound.seeks.forEach((l) => l(tick)));
+    scrollTo(500);
+    // Estando en la vista no se mueve nada.
+    seek(600);
+    expect(view().scrollLeft).toBe(500);
+    // Fuera de ella, la vista lo sigue, también parado o en pausa.
+    seek(50);
+    expect(view().scrollLeft).toBe(26);
+    seek(700);
+    expect(view().scrollLeft).toBe(676);
+    // Y vuelve a seguir al sonar.
+    send(750);
+    expect(view().scrollLeft).toBe(676);
+  });
+
+  test('mientras se arrastra no pasa página bajo el ratón; al soltar, sí', async () => {
+    const { scrub } = await import('../scrub');
+    const seek = (tick: number) => act(() => sound.seeks.forEach((l) => l(tick)));
+    act(() => scrub.setState({ tick: 100 }));
+    seek(900);
+    expect(view().scrollLeft).toBe(0);
+    sound.position = () => ({ status: 'paused', tick: 900 });
+    act(() => scrub.setState({ tick: null }));
+    expect(view().scrollLeft).toBe(876);
+    sound.position = () => ({ status: 'stopped', tick: 0 });
+  });
+
   test('pintar pasos la deja quieta hasta volver a reproducir', () => {
     const cell = step('Melodía', 3);
     fireEvent.pointerDown(cell, { button: 0, pointerId: 1, clientX: at(3) });
@@ -337,6 +372,16 @@ describe('la vista sigue al cabezal', () => {
   });
 });
 
+test('la regla tiene su asa, con el nombre del cabezal, y la línea no tapa los pasos', () => {
+  const slider = screen.getByRole('slider', { name: es.playhead.label });
+  expect(slider.getAttribute('aria-valuemax')).toBe(String(384));
+  // El asa está en la regla de compases, no entre las pistas.
+  expect(slider.closest('[data-playhead-ruler]')!.parentElement!.className).toContain('sticky');
+  expect(document.querySelector('[data-playhead]')!.className).toContain('pointer-events-none');
+  fireEvent.click(step('Melodía', 2));
+  expect(starts(0)).toEqual([1]);
+});
+
 test('con la canción sonando, poner un paso no tapa la pista', () => {
   sound.playing = true;
   fireEvent.click(step('Melodía', 1));
@@ -345,7 +390,7 @@ test('con la canción sonando, poner un paso no tapa la pista', () => {
 });
 
 test('el cabezal se mueve con la reproducción sin volver a dibujar', () => {
-  const line = () => document.querySelector<HTMLElement>('.will-change-transform')!;
+  const line = () => document.querySelector<HTMLElement>('[data-playhead]')!;
   const send = (frame: Partial<PlayerFrame>) => sound.listeners.forEach((l) => l({ tick: 0, playing: true, scopes: [], ...frame }));
   send({ tick: 48 });
   expect(line().style.transform).toBe('translateX(48px)');

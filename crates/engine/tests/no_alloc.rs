@@ -98,6 +98,22 @@ fn render_and_load_do_not_allocate() {
     engine.render(&mut l, &mut r);
     engine.pause();
     engine.render(&mut l, &mut r);
+    // Saltar en pausa, parado y sonando (con su fundido) tampoco reserva memoria.
+    engine.seek(200.0);
+    engine.resume();
+    engine.render(&mut l, &mut r);
+    engine.seek(40.0);
+    engine.render(&mut l, &mut r);
+    engine.seek(300.0);
+    engine.seek(12.0);
+    for _ in 0..4 {
+        engine.render(&mut l, &mut r);
+    }
+    engine.pause();
+    engine.seek(150.0);
+    engine.stop();
+    engine.seek(96.0);
+    engine.render(&mut l, &mut r);
     engine.stop();
     engine.render(&mut l, &mut r);
     let scope_len = engine.scope(0).len();

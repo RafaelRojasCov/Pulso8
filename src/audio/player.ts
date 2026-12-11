@@ -11,6 +11,11 @@ export interface PlayerFrame {
   /** En pausa: quieto en `tick`, sin sonido. Con `playing` y `paused` falsos, está parado. */
   paused: boolean;
   /**
+   * Cuántos saltos (`seek`) había recibido el motor al dar este fotograma. Si es menos de los que
+   * se han enviado, el fotograma es anterior al último salto y su `tick` ya no vale.
+   */
+  seeks: number;
+  /**
    * Una onda de 256 muestras (0 a 1) por pista del chip. Solo vale durante la llamada: después
    * vuelve al worklet para el siguiente fotograma.
    */
@@ -93,6 +98,7 @@ type Command =
   | { type: 'play'; tick: number }
   | { type: 'pause' }
   | { type: 'resume' }
+  | { type: 'seek'; tick: number }
   | { type: 'stop' }
   | { type: 'preview'; track: number; instrument: number; pitch: number; velocity: number }
   | { type: 'previewOff' };
@@ -147,6 +153,14 @@ export class Player {
   /** Sigue desde donde se pausó. */
   resume(): void {
     this.command({ type: 'resume' });
+  }
+
+  /**
+   * Salta a `tick`. En pausa o parado, deja la pausa ahí; sonando, se calla con un fundido corto
+   * y sigue desde ahí. Cada salto cuenta en `PlayerFrame.seeks`.
+   */
+  seek(tick: number): void {
+    this.command({ type: 'seek', tick });
   }
 
   /** Para y vuelve al principio; también desde la pausa. */
@@ -289,6 +303,7 @@ export class Player {
       tick?: number;
       playing?: boolean;
       paused?: boolean;
+      seeks?: number;
       scopes?: Float32Array;
     };
     if (message.type === 'frame' && message.scopes) {
@@ -300,6 +315,7 @@ export class Player {
         tick: message.tick ?? 0,
         playing: message.playing === true,
         paused: message.paused === true,
+        seeks: message.seeks ?? 0,
         scopes,
       };
       try {

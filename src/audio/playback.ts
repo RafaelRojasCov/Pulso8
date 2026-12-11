@@ -1,10 +1,11 @@
 import { useStore } from 'zustand';
 import { createStore, type StoreApi } from 'zustand/vanilla';
 import { es } from '../i18n/es';
+import { ticksToSeconds } from './clock';
 import { compilePattern, type Compiled } from '../song/compile';
 import { type StudioState, useStudio } from '../song/store';
 import type { Instrument, Song } from '../song/types';
-import { isDrumKind, patternTicks, TICKS_PER_BEAT } from '../song/types';
+import { isDrumKind, patternTicks } from '../song/types';
 import { Player, type PlayerFrame } from './player';
 
 /** Lo que se usa de `Player`; permite probar sin audio. */
@@ -15,6 +16,7 @@ export type PlayerLike = Pick<
   | 'play'
   | 'pause'
   | 'resume'
+  | 'seek'
   | 'stop'
   | 'preview'
   | 'previewOff'
@@ -62,10 +64,7 @@ export interface TransportPosition {
   settled: boolean;
 }
 
-/** Segundos que dura `ticks` al tempo `bpm` (96 ticks por negra). */
-export function ticksToSeconds(ticks: number, bpm: number): number {
-  return (ticks * 60) / (bpm * TICKS_PER_BEAT);
-}
+export { ticksToSeconds };
 
 export interface PlaybackDeps {
   createPlayer(): PlayerLike;
@@ -94,6 +93,7 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
     error: null,
   }));
   const frameListeners = new Set<(frame: PlayerFrame) => void>();
+  const seekListeners = new Set<(tick: number) => void>();
   let audition: Instrument | undefined;
   /** Samples que trae el sonido que se escucha (uno de un paquete aún no puesto en la canción). */
   let auditionSamples: Record<string, string> | undefined;
@@ -108,12 +108,23 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
   let lastPatternId = studio.getState().selectedPatternId;
   /** Un fallo cortó la reproducción: al reintentar se retoma. */
   let interrupted = false;
+  /** Saltos enviados al motor y adónde fue el último: los fotogramas anteriores a él traen un tick viejo. */
+  let seeksSent = 0;
+  let seekTarget = 0;
   let player = connect();
 
   function connect(): PlayerLike {
     const next = createPlayer();
+    seeksSent = 0;
     next.onFrame((frame) => {
       const state = store.getState();
+      if (frame.seeks < seeksSent) {
+        // Es de antes del último salto: el motor aún no lo había recibido. Se enseña ya el punto
+        // nuevo en vez de volver un instante al viejo.
+        const shown = { ...frame, tick: seekTarget, playing: state.playing, paused: state.paused };
+        for (const listener of [...frameListeners]) listener(shown);
+        return;
+      }
       if (state.paused) {
         // Los cuadros de antes de pausar (playing) son viejos: solo vale el que dice «en pausa».
         if (frame.paused) {
@@ -206,6 +217,29 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
     store.setState({ playing: true, paused: false, error: null });
   }
 
+  /**
+   * Lleva la reproducción a `tick` (se acota al patrón). Parado, queda en pausa ahí; en pausa,
+   * cambia el punto de pausa; sonando, el motor se calla con un fundido corto y sigue desde ahí
+   * (volviendo a disparar las notas que cubren el punto, como al reanudar).
+   */
+  function seek(tick: number): void {
+    const { playing, paused } = store.getState();
+    sync();
+    const target = Math.min(Math.max(Number.isFinite(tick) ? tick : 0, 0), positionAt(0).durationTicks);
+    start();
+    interrupted = false;
+    seeksSent += 1;
+    seekTarget = target;
+    lastTick = target;
+    player.seek(target);
+    if (!playing) {
+      // Hasta que el motor lo confirme, sus cuadros son de antes del salto.
+      confirmed = false;
+      if (!paused) store.setState({ playing: false, paused: true, error: null });
+    }
+    for (const listener of [...seekListeners]) listener(target);
+  }
+
   function stop(): void {
     interrupted = false;
     player.stop();
@@ -260,6 +294,7 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
 
     pause,
     resume,
+    seek,
 
     /** Para y vuelve al principio del patrón; también desde la pausa. */
     stop,
@@ -321,6 +356,12 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
       player.previewOff();
     },
 
+    /** Avisa de cada salto (`seek`) con el tick al que fue, ya acotado. */
+    onSeek(callback: (tick: number) => void): () => void {
+      seekListeners.add(callback);
+      return () => seekListeners.delete(callback);
+    },
+
     /** Posición y ondas, unas 60 veces por segundo. No guardar en estado de React. */
     onFrame(callback: (frame: PlayerFrame) => void): () => void {
       frameListeners.add(callback);
@@ -349,6 +390,7 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
     close(): void {
       unsubscribe();
       frameListeners.clear();
+      seekListeners.clear();
       player.close();
     },
   };

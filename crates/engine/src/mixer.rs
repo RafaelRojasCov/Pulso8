@@ -204,6 +204,16 @@ impl OutputFilter {
         }
     }
 
+    /// Olvida lo que había pasado por los filtros: la salida vuelve a empezar desde el silencio.
+    pub fn reset(&mut self) {
+        for stage in &mut self.high {
+            stage.x1 = 0.0;
+            stage.y1 = 0.0;
+        }
+        self.low.x1 = 0.0;
+        self.low.y1 = 0.0;
+    }
+
     pub fn process(&mut self, x: f32) -> f32 {
         let mut v = f64::from(x);
         for stage in &mut self.high[..self.high_count] {

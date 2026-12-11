@@ -54,6 +54,12 @@ pub struct Engine {
     ticks_per_sample: f64,
     /// Próxima nota por disparar.
     next_note: usize,
+    /// Muestra del bloque en que los filtros de salida vuelven a empezar desde el silencio.
+    filter_reset: Option<usize>,
+    /// Un salto (`seek`) mientras suena espera a que el fundido de salida termine: la posición ya
+    /// es la nueva, pero el transporte está quieto y la salida baja a cero. Al llegar, se sigue
+    /// desde ahí como al reanudar.
+    seeking: bool,
 }
 
 impl Engine {
@@ -89,6 +95,8 @@ impl Engine {
             start_tick: 0.0,
             ticks_per_sample: 0.0,
             next_note: 0,
+            filter_reset: None,
+            seeking: false,
         }
     }
 
@@ -135,6 +143,7 @@ impl Engine {
         self.cut_voices(|voice| !voice.preview);
         self.unmute();
         self.paused = false;
+        self.seeking = false;
         let from = if from_tick.is_finite() {
             from_tick.max(0.0)
         } else {
@@ -170,6 +179,8 @@ impl Engine {
         }
         self.playing = false;
         self.paused = true;
+        // Pausar en pleno salto: se queda en el punto nuevo.
+        self.seeking = false;
         self.fade_out(false);
     }
 
@@ -184,6 +195,39 @@ impl Engine {
         self.cut_when_silent = false;
         self.gain_target = 1.0;
         self.paused = false;
+        self.continue_from_tick();
+    }
+
+    /// Mueve la reproducción a `tick` (se acota a 0 y al final del patrón).
+    /// - En pausa: solo cambia el punto de pausa; reanudar sigue desde él.
+    /// - Parado: queda en pausa en ese punto (`stop` vuelve al principio).
+    /// - Sonando: la salida baja a cero con el mismo fundido corto que la pausa, y al llegar
+    ///   sigue desde `tick`, volviendo a disparar las notas que lo cubren (como `resume`). La
+    ///   posición que se lee ya es la nueva. Varios saltos seguidos: gana el último.
+    pub fn seek(&mut self, tick: f64) {
+        if !self.loaded {
+            return;
+        }
+        let tick = if tick.is_finite() {
+            tick.max(0.0).min(self.song.loop_end)
+        } else {
+            0.0
+        };
+        self.tick = tick;
+        if self.playing {
+            if !self.seeking {
+                self.seeking = true;
+                self.fade_out(false);
+            }
+        } else if !self.paused {
+            self.paused = true;
+        }
+    }
+
+    /// Sigue desde `self.tick`: las notas que lo cubren vuelven a sonar desde su principio y
+    /// las que empiezan después, a su hora.
+    fn continue_from_tick(&mut self) {
+        self.seeking = false;
         if self.song.looping {
             self.tick = self.wrapped(self.tick);
         }
@@ -262,7 +306,16 @@ impl Engine {
 
     fn render_block(&mut self, out: &mut [f32]) {
         for index in 0..out.len() {
-            if self.playing {
+            if self.seeking && self.gain == 0.0 {
+                // La salida ya está callada y las voces cortadas: se sigue desde el punto nuevo.
+                self.cut_voices(|voice| !voice.preview);
+                self.unmute();
+                // Con la salida a cero, el rastro de continua que dejó lo cortado en los filtros
+                // sonaría al subir el volumen como un golpe sordo: se borra.
+                self.filter_reset = Some(index);
+                self.continue_from_tick();
+            }
+            if self.playing && !self.seeking {
                 self.advance_transport();
             }
             let gain = self.next_gain();
@@ -282,7 +335,12 @@ impl Engine {
             self.write_scopes();
         }
         self.chip.read(out);
-        for (sample, gain) in out.iter_mut().zip(&self.gains) {
+        let reset = self.filter_reset.take();
+        for (index, (sample, gain)) in out.iter_mut().zip(&self.gains).enumerate() {
+            if reset == Some(index) {
+                self.clean.reset();
+                self.tv.reset();
+            }
             let (clean, tv) = (self.clean.process(*sample), self.tv.process(*sample));
             let filtered = if self.song.tv { tv } else { clean };
             *sample = (filtered * gain).clamp(-1.0, 1.0);
@@ -341,6 +399,7 @@ impl Engine {
     fn finish(&mut self) {
         self.playing = false;
         self.paused = false;
+        self.seeking = false;
         self.tick = self.start_tick;
     }
 

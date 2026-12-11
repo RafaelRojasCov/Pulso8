@@ -40,50 +40,64 @@ fn flush(v: f64) -> f64 {
     }
 }
 
+/// Prefiltro bilineal con deformación de frecuencia: `k = tan(pi fc / fs)` da -3 dB exactos en `fc`.
+fn prewarp(sample_rate: f64, cutoff: f64) -> f64 {
+    (PI * cutoff / sample_rate).tan()
+}
+
+/// Pasoaltos de primer orden (transformada bilineal).
 #[derive(Debug, Clone, Copy)]
 struct HighPass {
-    a: f64,
+    gain: f64,
+    feedback: f64,
     x1: f64,
     y1: f64,
 }
 
 impl HighPass {
     fn new(sample_rate: f64, cutoff: f64) -> Self {
-        let rc = 1.0 / (2.0 * PI * cutoff);
+        let k = prewarp(sample_rate, cutoff);
         Self {
-            a: rc / (rc + 1.0 / sample_rate),
+            gain: 1.0 / (1.0 + k),
+            feedback: (1.0 - k) / (1.0 + k),
             x1: 0.0,
             y1: 0.0,
         }
     }
 
     fn process(&mut self, x: f64) -> f64 {
-        let y = flush(self.a * (self.y1 + x - self.x1));
+        let y = flush(self.gain * (x - self.x1) + self.feedback * self.y1);
         self.x1 = x;
         self.y1 = y;
         y
     }
 }
 
+/// Pasobajos de primer orden (transformada bilineal).
 #[derive(Debug, Clone, Copy)]
 struct LowPass {
-    alpha: f64,
+    gain: f64,
+    feedback: f64,
+    x1: f64,
     y1: f64,
 }
 
 impl LowPass {
     fn new(sample_rate: f64, cutoff: f64) -> Self {
-        let dt = 1.0 / sample_rate;
-        let rc = 1.0 / (2.0 * PI * cutoff);
+        let k = prewarp(sample_rate, cutoff);
         Self {
-            alpha: dt / (rc + dt),
+            gain: k / (1.0 + k),
+            feedback: (1.0 - k) / (1.0 + k),
+            x1: 0.0,
             y1: 0.0,
         }
     }
 
     fn process(&mut self, x: f64) -> f64 {
-        self.y1 = flush(self.y1 + self.alpha * (x - self.y1));
-        self.y1
+        let y = flush(self.gain * (x + self.x1) + self.feedback * self.y1);
+        self.x1 = x;
+        self.y1 = y;
+        y
     }
 }
 
@@ -152,6 +166,41 @@ mod tests {
         for sr in [44_100.0, 48_000.0] {
             assert!(gain_db(Output::Clean, 55.0, sr) > -1.0);
             assert!(gain_db(Output::Tv, 55.0, sr) < -12.0);
+        }
+    }
+
+    /// Ganancia en dB de un filtro individual a su propia frecuencia de corte.
+    fn gain_at(mut process: impl FnMut(f64) -> f64, hz: f64, sample_rate: f64) -> f64 {
+        let total = (sample_rate * 2.0) as usize;
+        let (mut sum_in, mut sum_out) = (0.0, 0.0);
+        for n in 0..total {
+            let x = (2.0 * PI * hz * n as f64 / sample_rate).sin();
+            let y = process(x);
+            if n >= total / 2 {
+                sum_in += x * x;
+                sum_out += y * y;
+            }
+        }
+        10.0 * (sum_out / sum_in).log10()
+    }
+
+    #[test]
+    fn every_filter_is_3_db_down_at_its_cutoff() {
+        for sr in [44_100.0, 48_000.0] {
+            let mut low = LowPass::new(sr, 14_000.0);
+            let db = gain_at(|x| low.process(x), 14_000.0, sr);
+            assert!(
+                (db + 3.0).abs() < 0.5,
+                "pasobajos 14 kHz a {sr}: {db:.2} dB"
+            );
+            for cutoff in [5.0, 90.0, 440.0] {
+                let mut high = HighPass::new(sr, cutoff);
+                let db = gain_at(|x| high.process(x), cutoff, sr);
+                assert!(
+                    (db + 3.0).abs() < 0.5,
+                    "pasoaltos {cutoff} Hz a {sr}: {db:.2} dB"
+                );
+            }
         }
     }
 

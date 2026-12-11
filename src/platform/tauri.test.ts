@@ -12,9 +12,9 @@ const mocks = vi.hoisted(() => {
     open: vi.fn(),
     save: vi.fn(),
     readTextFile: vi.fn(),
-    writeTextFile: vi.fn(async () => {}),
-    writeFile: vi.fn(async () => {}),
-    invoke: vi.fn(async () => state.ready),
+    invoke: vi.fn(async (command: string, ..._args: unknown[]): Promise<unknown> =>
+      command === 'frontend_ready' ? state.ready : undefined,
+    ),
   };
 });
 
@@ -35,13 +35,18 @@ vi.mock('@tauri-apps/api/window', () => ({
   }),
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: mocks.open, save: mocks.save }));
-vi.mock('@tauri-apps/plugin-fs', () => ({
-  readTextFile: mocks.readTextFile,
-  writeTextFile: mocks.writeTextFile,
-  writeFile: mocks.writeFile,
-}));
+vi.mock('@tauri-apps/plugin-fs', () => ({ readTextFile: mocks.readTextFile }));
 
 const { createTauriHost } = await import('./tauri');
+const { es } = await import('../i18n/es');
+
+/** Lo que se pidió guardar con `save_file`: la ruta y el texto. */
+function saved(call = 0): { path: string; text: string } {
+  const calls = mocks.invoke.mock.calls.filter(([command]) => command === 'save_file');
+  const [, bytes, options] = calls[call]! as unknown as [string, Uint8Array, { headers: { path: string } }];
+  return { path: decodeURIComponent(options.headers.path), text: new TextDecoder().decode(bytes) };
+}
+const saveCalls = () => mocks.invoke.mock.calls.filter(([command]) => command === 'save_file');
 
 beforeEach(() => {
   vi.clearAllMocks();
@@ -66,24 +71,58 @@ describe('archivos', () => {
     mocks.save.mockResolvedValue('C:\\música\\a.pulso8');
     const handle = await createTauriHost().files.save('texto', 'a.pulso8');
     expect(handle).toBe('C:\\música\\a.pulso8');
-    expect(mocks.writeTextFile).toHaveBeenCalledWith('C:\\música\\a.pulso8', 'texto');
+    expect(saved()).toEqual({ path: 'C:\\música\\a.pulso8', text: 'texto' });
   });
 
   test('guardar con una ruta conocida no pregunta', async () => {
     await createTauriHost().files.save('texto', 'a.pulso8', '/x/a.pulso8');
     expect(mocks.save).not.toHaveBeenCalled();
-    expect(mocks.writeTextFile).toHaveBeenCalledWith('/x/a.pulso8', 'texto');
+    expect(saved()).toEqual({ path: '/x/a.pulso8', text: 'texto' });
   });
 
   test('cancelar el guardado no escribe nada', async () => {
     mocks.save.mockResolvedValue(null);
     expect(await createTauriHost().files.save('texto', 'a.pulso8')).toBeNull();
-    expect(mocks.writeTextFile).not.toHaveBeenCalled();
+    expect(saveCalls()).toHaveLength(0);
   });
 
-  test('un fallo al escribir se propaga', async () => {
-    mocks.writeTextFile.mockRejectedValueOnce(new Error('sin permiso'));
-    await expect(createTauriHost().files.save('t', 'a.pulso8', '/x')).rejects.toThrow('sin permiso');
+  test('guarda con save_file, que escribe aparte y cambia el archivo de una vez', async () => {
+    await createTauriHost().files.save('ñandú ♪', 'a.pulso8', '/x/canción con espacios.pulso8');
+    const [command, bytes, options] = saveCalls()[0]! as unknown as [string, unknown, { headers: Record<string, string> }];
+    expect(command).toBe('save_file');
+    expect(bytes).toBeInstanceOf(Uint8Array);
+    // La ruta va codificada: una cabecera no admite cualquier carácter.
+    expect(options.headers.path).toBe(encodeURIComponent('/x/canción con espacios.pulso8'));
+    expect(saved().text).toBe('ñandú ♪');
+  });
+
+  test.each([
+    ['storageFull', es.file.writeErrors.storageFull],
+    ['permissionDenied', es.file.writeErrors.permissionDenied],
+    ['notFound', es.file.writeErrors.notFound],
+    ['readOnly', es.file.writeErrors.readOnly],
+    ['notAllowed', es.file.writeErrors.notAllowed],
+  ])('un fallo %s llega en español', async (kind, text) => {
+    mocks.invoke.mockRejectedValueOnce({ kind, message: 'No space left on device (os error 28)' });
+    await expect(createTauriHost().files.save('t', 'a.pulso8', '/x')).rejects.toThrow(text);
+  });
+
+  test('un fallo desconocido del sistema lleva delante una explicación en español', async () => {
+    mocks.invoke.mockRejectedValueOnce({ kind: 'other', message: 'Input/output error (os error 5)' });
+    await expect(createTauriHost().files.save('t', 'a.pulso8', '/x')).rejects.toThrow(
+      es.file.systemError('Input/output error (os error 5)'),
+    );
+    mocks.save.mockResolvedValueOnce('/x/a.wav');
+    mocks.invoke.mockRejectedValueOnce('forbidden path');
+    await expect(createTauriHost().files.saveBinary(new Uint8Array(1), 'a.wav')).rejects.toThrow(
+      es.file.systemError('forbidden path'),
+    );
+  });
+
+  test('un fallo al leer también llega con la explicación en español', async () => {
+    mocks.open.mockResolvedValue('/x/a.pulso8');
+    mocks.readTextFile.mockRejectedValueOnce('forbidden path');
+    await expect(createTauriHost().files.open()).rejects.toThrow(es.file.systemError('forbidden path'));
   });
 
   test('guardar binario usa el diálogo y escribe los bytes', async () => {
@@ -94,7 +133,9 @@ describe('archivos', () => {
       defaultPath: 'a.wav',
       filters: [{ name: 'Audio WAV', extensions: ['wav'] }],
     });
-    expect(mocks.writeFile).toHaveBeenCalledWith('/x/a.wav', bytes);
+    const [, sent, options] = saveCalls()[0]! as unknown as [string, Uint8Array, { headers: { path: string } }];
+    expect(sent).toEqual(bytes);
+    expect(decodeURIComponent(options.headers.path)).toBe('/x/a.wav');
     mocks.save.mockResolvedValue(null);
     expect(await createTauriHost().files.saveBinary(bytes, 'a.wav')).toBe(false);
   });
@@ -225,6 +266,6 @@ describe('abrir desde el sistema', () => {
     mocks.state.listener!({ payload: '/y/b.pulso8' });
     await flush();
     expect(hooks.openRequested).not.toHaveBeenCalled();
-    expect(hooks.openFailed).toHaveBeenCalledWith('ruta no permitida');
+    expect(hooks.openFailed).toHaveBeenCalledWith(es.file.systemError('ruta no permitida'));
   });
 });

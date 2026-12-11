@@ -1,6 +1,7 @@
 #[cfg(target_os = "macos")]
 mod menu;
 mod opened;
+mod save;
 
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
@@ -9,6 +10,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_fs::FsExt;
 
 use opened::Opened;
+use save::SaveError;
 
 /// Evento con la ruta de una canción que el sistema pidió abrir con la aplicación ya en marcha.
 const OPEN_EVENT: &str = "open-file";
@@ -40,6 +42,45 @@ fn frontend_ready(app: AppHandle, pending: State<'_, Pending>) -> Option<String>
     allow(&app, &path)
 }
 
+/// La ruta del archivo que se guarda, en la cabecera `path` (codificada como en una URL).
+fn header_path(request: &tauri::ipc::Request<'_>) -> Option<PathBuf> {
+    let raw = request.headers().get("path")?;
+    let text = percent_encoding::percent_decode(raw.as_bytes())
+        .decode_utf8()
+        .ok()?;
+    Some(PathBuf::from(text.into_owned()))
+}
+
+/// Los bytes que se guardan: el cuerpo tal cual o, si llegó como JSON, una lista de bytes.
+fn body_bytes(request: &tauri::ipc::Request<'_>) -> Option<Vec<u8>> {
+    match request.body() {
+        tauri::ipc::InvokeBody::Raw(bytes) => Some(bytes.clone()),
+        tauri::ipc::InvokeBody::Json(serde_json::Value::Array(values)) => values
+            .iter()
+            .map(|v| v.as_u64().and_then(|v| u8::try_from(v).ok()))
+            .collect(),
+        _ => None,
+    }
+}
+
+/// Guarda una canción o un WAV sin dejarlo a medias (ver `save`). Solo en rutas que la aplicación
+/// puede tocar: las que el usuario eligió en un diálogo o abrió desde el sistema.
+#[tauri::command]
+async fn save_file(app: AppHandle, request: tauri::ipc::Request<'_>) -> Result<(), SaveError> {
+    let path = header_path(&request).ok_or_else(SaveError::not_allowed)?;
+    let bytes = body_bytes(&request).ok_or_else(SaveError::not_allowed)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        save::save_checked(&path, &bytes, |p| app.fs_scope().is_allowed(p))
+    })
+    .await
+    .unwrap_or_else(|e| {
+        Err(SaveError {
+            kind: "other",
+            message: e.to_string(),
+        })
+    })
+}
+
 pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(target_os = "macos")]
@@ -48,7 +89,7 @@ pub fn run() {
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(Pending::default())
-        .invoke_handler(tauri::generate_handler![frontend_ready])
+        .invoke_handler(tauri::generate_handler![frontend_ready, save_file])
         .setup(|app| {
             // Windows y Linux: el sistema pasa la canción como primer argumento.
             if let Some(path) = opened::from_args(std::env::args()) {

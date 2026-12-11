@@ -56,6 +56,17 @@ export const es = {
       `«${name}» se hizo con una versión más nueva de Pulso8 y esta no lo puede abrir. Tu canción sigue como estaba.`,
     openFailedAny: (reason: string) => `No se pudo abrir el archivo: ${reason}.`,
     saveFailed: (reason: string) => `No se pudo guardar: ${reason}. Los cambios siguen sin guardar.`,
+    unknownError: 'error desconocido',
+    /** Un error del sistema que llega sin traducir: al menos se dice qué es. */
+    systemError: (detail: string) => `el sistema respondió «${detail}»`,
+    /** Por qué no se pudo escribir un archivo en el escritorio. */
+    writeErrors: {
+      notAllowed: 'Pulso8 no tiene permiso para escribir en ese archivo',
+      storageFull: 'el disco está lleno',
+      permissionDenied: 'el sistema no deja escribir en esa carpeta',
+      notFound: 'la carpeta ya no existe',
+      readOnly: 'el disco es de solo lectura',
+    },
     rescued:
       'No se pudo leer el autoguardado anterior. Se conservó una copia aparte y se empezó con la canción de ejemplo.',
     unavailable:

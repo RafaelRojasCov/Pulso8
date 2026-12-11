@@ -2,7 +2,7 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readTextFile, writeFile, writeTextFile } from '@tauri-apps/plugin-fs';
+import { readTextFile } from '@tauri-apps/plugin-fs';
 import { es } from '../i18n/es';
 import { binaryTypeOf, FILE_EXTENSION, type FilePort, type Host, type HostHooks, type OpenedFile } from './files';
 
@@ -13,32 +13,69 @@ export function baseName(path: string): string {
   return path.split(/[\\/]/).pop() || path;
 }
 
+type WriteErrorKind = keyof typeof es.file.writeErrors;
+
+/** Un error cuyo mensaje ya está en español. */
+class SpanishError extends Error {}
+
+/** Un error de Tauri hecho texto en español: los conocidos traducidos, el resto con una explicación delante. */
+export function describeError(error: unknown): string {
+  if (error instanceof SpanishError) return error.message;
+  if (typeof error === 'object' && error !== null && 'kind' in error) {
+    const { kind, message } = error as { kind: unknown; message?: unknown };
+    if (typeof kind === 'string' && kind in es.file.writeErrors) return es.file.writeErrors[kind as WriteErrorKind];
+    if (typeof message === 'string' && message) return es.file.systemError(message);
+  }
+  const detail = error instanceof Error ? error.message : typeof error === 'string' ? error : '';
+  return detail ? es.file.systemError(detail) : es.file.unknownError;
+}
+
+/** Corre una llamada a Tauri; si falla, lanza un Error con el motivo en español. */
+async function inSpanish<T>(call: () => Promise<T>): Promise<T> {
+  try {
+    return await call();
+  } catch (error) {
+    throw new SpanishError(describeError(error));
+  }
+}
+
 async function readSong(path: string): Promise<OpenedFile> {
-  return { name: baseName(path), text: await readTextFile(path), handle: path };
+  return { name: baseName(path), text: await inSpanish(() => readTextFile(path)), handle: path };
+}
+
+/**
+ * Escribe con el comando `save_file` de la aplicación: una copia al lado, forzada al disco y
+ * cambiada por el archivo de una vez. Un fallo o un cierre a mitad deja el archivo de antes.
+ */
+function writeBytes(path: string, bytes: Uint8Array): Promise<void> {
+  return inSpanish(() => invoke<void>('save_file', bytes, { headers: { path: encodeURIComponent(path) } }));
 }
 
 /** En escritorio, el handle de un archivo es su ruta. Los diálogos dan permiso sobre la que se elige. */
 const files: FilePort = {
   async open() {
-    const path = await open({ multiple: false, directory: false, filters: [SONG_FILTER] });
+    const path = await inSpanish(() => open({ multiple: false, directory: false, filters: [SONG_FILTER] }));
     return path === null ? null : readSong(path);
   },
 
   async save(text, name, handle) {
-    const path = typeof handle === 'string' ? handle : await save({ defaultPath: name, filters: [SONG_FILTER] });
+    const path =
+      typeof handle === 'string' ? handle : await inSpanish(() => save({ defaultPath: name, filters: [SONG_FILTER] }));
     if (path === null) return null;
-    await writeTextFile(path, text);
+    await writeBytes(path, new TextEncoder().encode(text));
     return path;
   },
 
   async saveBinary(bytes, name) {
     const type = binaryTypeOf(name);
-    const path = await save({
-      defaultPath: name,
-      filters: type ? [{ name: type.description, extensions: [type.extension] }] : undefined,
-    });
+    const path = await inSpanish(() =>
+      save({
+        defaultPath: name,
+        filters: type ? [{ name: type.description, extensions: [type.extension] }] : undefined,
+      }),
+    );
     if (path === null) return false;
-    await writeFile(path, bytes);
+    await writeBytes(path, bytes);
     return true;
   },
 };
@@ -66,7 +103,7 @@ function attach({ requestClose, beforeClose, openRequested, openFailed }: HostHo
     try {
       openRequested(await readSong(path));
     } catch (error) {
-      openFailed(error instanceof Error ? error.message : String(error));
+      openFailed(describeError(error));
     }
   };
 

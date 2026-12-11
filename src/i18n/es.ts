@@ -1,15 +1,11 @@
 export const es = {
-  spike: {
-    title: 'Prueba de audio',
-    play: 'Reproducir',
-    stop: 'Detener',
-    loading: 'Cargando…',
-    error: 'No se pudo iniciar el audio',
-    elapsed: 'Tiempo',
-    drift: 'Deriva',
-    maxDrift: 'Deriva máxima',
-    sampleRate: 'Frecuencia de muestreo',
-    maxProcess: 'Máx. process()',
-    unavailable: 'no disponible',
+  app: {
+    title: 'Pulso8',
+  },
+  audio: {
+    unsupported: 'Este navegador no admite el audio que necesita Pulso8.',
+    engineFailed: 'No se pudo cargar el motor de audio.',
+    outputLost: 'Se perdió la salida de audio. Vuelve a pulsar reproducir.',
+    songFailed: 'No se pudo reproducir la canción.',
   },
 } as const;

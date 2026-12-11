@@ -1,0 +1,12 @@
+[package]
+name = "pulso8-engine-wasm"
+description = "Puente extern \"C\" del motor para WebAssembly (sin wasm-bindgen)"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[lib]
+crate-type = ["cdylib", "rlib"]
+
+[dependencies]
+pulso8-engine = { path = "../engine" }

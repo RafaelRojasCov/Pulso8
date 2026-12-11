@@ -1,0 +1,16 @@
+[package]
+name = "pulso8-studio"
+description = "Pulso8, estudio de música de 8 bits"
+edition.workspace = true
+version.workspace = true
+license.workspace = true
+
+[build-dependencies]
+tauri-build = { version = "2", features = [] }
+
+[dependencies]
+tauri = { version = "2", features = [] }
+
+[lib]
+name = "pulso8_studio_lib"
+crate-type = ["staticlib", "cdylib", "rlib"]

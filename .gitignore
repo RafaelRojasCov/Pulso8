@@ -3,3 +3,5 @@ target/
 dist/
 .DS_Store
 .superpowers/
+public/pulso8.wasm
+src-tauri/gen/

@@ -5,7 +5,7 @@ members = ["crates/engine", "crates/engine-wasm", "src-tauri"]
 [workspace.package]
 edition = "2024"
 version = "0.1.0"
-license = "UNLICENSED"
+license = "AGPL-3.0-or-later"
 
 [profile.release]
 opt-level = 3

@@ -94,3 +94,7 @@ En macOS se usa Cmd; en los demás sistemas, Ctrl.
 | `src-tauri/` | La aplicación de escritorio. |
 | `e2e/` | Pruebas de extremo a extremo y medidas. |
 | `docs/superpowers/` | Diseño y plan de trabajo. |
+
+## Licencia
+
+Pulso8 es software libre: puedes redistribuirlo y modificarlo según los términos de la GNU Affero General Public License, versión 3 o (a tu elección) cualquier versión posterior (`AGPL-3.0-or-later`); ver [`LICENSE`](LICENSE). Copyright © 2026 Los autores de Pulso8. Las dependencias y la tipografía tienen sus propias licencias, que se listan en [`THIRD-PARTY-NOTICES.md`](THIRD-PARTY-NOTICES.md).

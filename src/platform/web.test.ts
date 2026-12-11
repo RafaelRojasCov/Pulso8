@@ -34,6 +34,22 @@ describe('con File System Access', () => {
     expect(opened).toEqual({ name: 'a.pulso8', text: '{"x":1}', handle });
   });
 
+  test('para un paquete de sonidos, el selector ofrece archivos .pulso8pack', async () => {
+    const handle = fakeHandle('extra.pulso8pack', '{}');
+    const picker = vi.fn(async () => [handle]);
+    const win = Object.assign(window, { showOpenFilePicker: picker });
+    expect(await createWebHost(win).files.open('pack')).toMatchObject({ name: 'extra.pulso8pack', text: '{}' });
+    expect(picker).toHaveBeenCalledWith({
+      multiple: false,
+      types: [{ description: 'Paquete de sonidos de Pulso8', accept: { 'application/json': ['.pulso8pack'] } }],
+    });
+    await createWebHost(win).files.open();
+    expect(picker).toHaveBeenLastCalledWith({
+      multiple: false,
+      types: [{ description: 'Canción de Pulso8', accept: { 'application/json': ['.pulso8'] } }],
+    });
+  });
+
   test('AbortError al abrir es cancelar', async () => {
     const win = Object.assign(window, {
       showOpenFilePicker: vi.fn(async () => {
@@ -109,6 +125,18 @@ describe('sin File System Access', () => {
     expect(click).toHaveBeenCalled();
     expect(opened).toMatchObject({ name: 'c.pulso8', text: '{"a":2}' });
     expect(opened!.handle).not.toBeNull();
+  });
+
+  test('abrir un paquete: el campo de archivo acepta .pulso8pack', async () => {
+    const win = plain();
+    let accept = '';
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      accept = this.accept;
+      Object.defineProperty(this, 'files', { value: [new File(['{}'], 'extra.pulso8pack')] });
+      this.dispatchEvent(new Event('change'));
+    });
+    expect(await createWebHost(win).files.open('pack')).toMatchObject({ name: 'extra.pulso8pack', text: '{}' });
+    expect(accept).toBe('.pulso8pack');
   });
 
   test('abrir: detecta que se canceló', async () => {

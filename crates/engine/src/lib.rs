@@ -1,8 +1,10 @@
 //! Motor desechable de la fase 0: pulso al 25 % en arpegio Do-Mi-Sol más ruido.
 //! Se sustituye por el motor real en la tarea 5. No reserva memoria al sonar.
 
+pub mod blip;
 pub mod channel;
 pub mod dpcm;
+pub mod mixer;
 pub mod noise;
 pub mod pulse;
 pub mod triangle;

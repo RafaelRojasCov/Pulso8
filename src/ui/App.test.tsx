@@ -18,7 +18,7 @@ const sound = vi.hoisted(() => ({
   onFrame: vi.fn(() => () => {}),
   store: { getState: () => ({ playing: false }), subscribe: () => () => {} },
 }));
-const playing = vi.hoisted(() => ({ playing: false, loop: true, error: null as string | null }));
+const playing = vi.hoisted(() => ({ playing: false, paused: false, loop: true, error: null as string | null }));
 vi.mock('../audio/playback', () => ({ playback: sound, usePlayback: () => playing }));
 
 const session = vi.hoisted(() => ({
@@ -122,8 +122,10 @@ test('cambiar el compás no altera las notas', () => {
 });
 
 test('escala y salida', () => {
-  fireEvent.change(screen.getByRole('combobox', { name: es.topBar.scaleRoot }), { target: { value: '9' } });
-  fireEvent.change(screen.getByRole('combobox', { name: es.topBar.scaleKind }), { target: { value: 'minor' } });
+  fireEvent.click(screen.getByRole('combobox', { name: es.topBar.scaleRoot }), { detail: 1 });
+  fireEvent.click(screen.getByRole('option', { name: es.notes[9]! }));
+  fireEvent.click(screen.getByRole('combobox', { name: es.topBar.scaleKind }), { detail: 1 });
+  fireEvent.click(screen.getByRole('option', { name: es.scales.minor.name }));
   expect(studio().song.scale).toEqual({ root: 9, kind: 'minor' });
   const clean = screen.getByRole('radio', { name: 'Limpio' });
   fireEvent.keyDown(clean, { key: 'ArrowRight' });

@@ -13,6 +13,7 @@ const SOUND = 0.02;
 /** WebKit entrega el nombre descompuesto (NFD), como lo guarda macOS: se compara ya compuesto. */
 const fileName = (file: Download) => file.suggestedFilename().normalize('NFC');
 const play = (page: Page) => page.getByRole('button', { name: 'Reproducir' });
+const pause = (page: Page) => page.getByRole('button', { name: 'Pausar' });
 const stop = (page: Page) => page.getByRole('button', { name: 'Detener' });
 const menuItem = async (page: Page, name: string) => {
   await page.getByRole('button', { name: 'Archivo' }).click();
@@ -63,7 +64,7 @@ test.describe('el recorrido del primer loop', () => {
 
     // 1. Suena el ejemplo: no basta con que el cabezal se mueva, tiene que haber señal a la salida.
     await play(page).click();
-    await expect(stop(page)).toBeVisible();
+    await expect(pause(page)).toBeVisible();
     await expect.poll(() => playheadX(page), { message: 'el cabezal aparece' }).not.toBeNull();
     const first = (await playheadX(page))!;
     await expect

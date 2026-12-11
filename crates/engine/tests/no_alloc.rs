@@ -89,6 +89,15 @@ fn render_and_load_do_not_allocate() {
     engine.load_song(&dense).unwrap();
     engine.preview_off();
     engine.render(&mut l, &mut r);
+    engine.play(100.0);
+    engine.render(&mut l, &mut r);
+    engine.pause();
+    engine.render(&mut l, &mut r);
+    engine.load_song(&dense).unwrap();
+    engine.resume();
+    engine.render(&mut l, &mut r);
+    engine.pause();
+    engine.render(&mut l, &mut r);
     engine.stop();
     engine.render(&mut l, &mut r);
     let scope_len = engine.scope(0).len();

@@ -40,7 +40,7 @@ pnpm dev          # compila el motor y abre el servidor de desarrollo en http://
 
 Para usarlo en escritorio, en desarrollo: `pnpm tauri dev`.
 
-La aplicación arranca con «Bosque», una canción de ejemplo. Pulsa Espacio para oírla.
+La aplicación arranca con «Bosque», una canción de ejemplo. Pulsa Espacio para oírla; otra vez Espacio la pausa y vuelve a seguir desde donde estaba, y Mayús + Espacio la para y vuelve al principio.
 
 ## Cómo se construye
 

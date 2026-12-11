@@ -7,6 +7,11 @@ export interface Preset {
   instrument: Instrument;
   /** Nota MIDI con la que se escucha (pulso y triángulo) o índice 0–15 del chip (ruido y DPCM). */
   pitch: number;
+  /**
+   * Apartado dentro de la categoría (hoy solo en batería): clave de `es.sounds.groups`, o el
+   * título tal cual si no está ahí. Los que no tienen apartado van sin título.
+   */
+  group?: string;
 }
 
 export const CATEGORIES: readonly PresetCategory[] = ['melodias', 'bajos', 'arpegios', 'bateria', 'efectos'];
@@ -45,6 +50,7 @@ interface Parts {
   pitch?: Macro;
   timbre?: Macro;
   sampleId?: string;
+  group?: string;
 }
 
 function preset(
@@ -65,13 +71,14 @@ function preset(
     timbre: parts.timbre ?? macro([0]),
   };
   if (parts.sampleId) instrument.sampleId = parts.sampleId;
-  return { category, instrument, pitch };
+  return parts.group ? { category, instrument, pitch, group: parts.group } : { category, instrument, pitch };
 }
 
 /** Los samples están codificados a la velocidad 15 del DPCM, la más alta. */
 const DRUM_SAMPLE_PITCH = 15;
 
-export const PRESETS: readonly Preset[] = [
+/** Los sonidos que trae Pulso8, en orden: el de la lista es el de la biblioteca y el de «Añadir golpe». */
+export const BUILT_IN_PRESETS: readonly Preset[] = [
   // Melodías: pulso. Timbre 0 a 3 = ciclo de 12,5, 25, 50 y 75 %.
   preset('melodias', 'heroe', 'Héroe', 'pulse', 72, {
     volume: held([15, 14, 13, 12, 12, 12, 11, 11], [8, 5, 3, 1, 0], 4),
@@ -153,26 +160,128 @@ export const PRESETS: readonly Preset[] = [
 
   // Batería: DPCM con samples propios, y ruido (índice más alto, más grave; timbre 1, metálico).
   // En ambos, `pitch` es el índice 0–15 del chip.
-  preset('bateria', 'bombo', 'Bombo', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'bombo' }),
-  preset('bateria', 'caja', 'Caja', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'caja' }),
-  preset('bateria', 'tom', 'Tom', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'tom' }),
+  preset('bateria', 'bombo', 'Bombo', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'bombo', group: 'bombos' }),
+  preset('bateria', 'caja', 'Caja', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'caja', group: 'cajas' }),
+  preset('bateria', 'tom', 'Tom', 'dpcm', DRUM_SAMPLE_PITCH, { volume: macro([15]), sampleId: 'tom', group: 'toms' }),
   preset('bateria', 'caja-de-ruido', 'Caja de ruido', 'noise', 7, {
     volume: macro([15, 12, 10, 7, 5, 3, 2, 1, 0]),
+    group: 'cajas',
   }),
   preset('bateria', 'chasquido', 'Chasquido', 'noise', 6, {
     volume: macro([15, 2, 13, 2, 11, 6, 3, 1, 0]),
+    group: 'percusion',
   }),
   preset('bateria', 'hi-hat', 'Hi-hat', 'noise', 2, {
     volume: macro([12, 6, 2, 0]),
     timbre: macro([1]),
+    group: 'platillos',
   }),
   preset('bateria', 'hi-hat-abierto', 'Hi-hat abierto', 'noise', 2, {
     volume: macro([12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]),
     timbre: macro([1]),
+    group: 'platillos',
   }),
   preset('bateria', 'platillo', 'Platillo', 'noise', 1, {
     volume: macro([15, 15, 14, 14, 13, 13, 12, 12, 11, 11, 10, 10, 9, 9, 8, 8, 7, 7, 6, 6, 5, 5, 4, 4, 3, 2, 1, 0]),
     timbre: macro([1]),
+    group: 'platillos',
+  }),
+
+  // Más batería, al estilo de los kits de FamiTracker y de los juegos de NES. Van detrás de la
+  // de siempre: el orden decide qué golpe ofrece «Añadir golpe» y no se reordena lo que ya había.
+  // Ruido: cuanto más alto el índice, más grave; el timbre 1 es el modo corto, metálico.
+  preset('bateria', 'caja-corta', 'Caja corta', 'noise', 5, {
+    volume: macro([15, 6, 0]),
+    group: 'cajas',
+  }),
+  preset('bateria', 'caja-larga', 'Caja larga', 'noise', 6, {
+    volume: macro([15, 15, 14, 13, 12, 11, 10, 9, 8, 7, 6, 5, 4, 3, 2, 1, 0]),
+    group: 'cajas',
+  }),
+  preset('bateria', 'caja-con-cola', 'Caja con cola', 'noise', 7, {
+    volume: macro([15, 11, 7, 5, 4, 4, 3, 3, 3, 2, 2, 2, 2, 1, 1, 1, 1, 1, 0]),
+    group: 'cajas',
+  }),
+  preset('bateria', 'rimshot', 'Rimshot', 'noise', 11, {
+    volume: macro([15, 10, 5, 0]),
+    timbre: macro([1]),
+    group: 'cajas',
+  }),
+  preset('bateria', 'palmas-ruido', 'Palmas', 'noise', 5, {
+    volume: macro([15, 0, 14, 0, 13, 0, 12, 8, 5, 3, 1, 0]),
+    group: 'percusion',
+  }),
+  preset('bateria', 'shaker', 'Shaker', 'noise', 3, {
+    volume: macro([3, 7, 9, 6, 3, 1, 0]),
+    group: 'percusion',
+  }),
+  preset('bateria', 'hi-hat-pedal', 'Hi-hat pedal', 'noise', 4, {
+    volume: macro([9, 3, 0]),
+    group: 'platillos',
+  }),
+  preset('bateria', 'crash', 'Crash', 'noise', 0, {
+    // Titila: sube y baja el volumen cada cuadro, como un platillo que vibra.
+    volume: macro([15, 9, 15, 10, 14, 9, 13, 9, 12, 8, 11, 8, 10, 7, 9, 6, 8, 6, 7, 5, 6, 4, 5, 3, 4, 3, 3, 2, 2, 1, 1, 0]),
+    group: 'platillos',
+  }),
+  preset('bateria', 'tom-ruido-agudo', 'Tom de ruido agudo', 'noise', 7, {
+    volume: macro([15, 14, 12, 10, 8, 6, 4, 2, 1, 0]),
+    arpeggio: macro([0, 0, 1, 1, 2, 2, 3, 3, 4]),
+    timbre: macro([1]),
+    group: 'toms',
+  }),
+  preset('bateria', 'tom-ruido-medio', 'Tom de ruido medio', 'noise', 9, {
+    volume: macro([15, 14, 13, 11, 9, 7, 5, 3, 2, 1, 0]),
+    arpeggio: macro([0, 0, 1, 1, 2, 2, 3, 3, 4, 4]),
+    timbre: macro([1]),
+    group: 'toms',
+  }),
+  preset('bateria', 'tom-ruido-grave', 'Tom de ruido grave', 'noise', 11, {
+    volume: macro([15, 15, 14, 13, 11, 9, 7, 5, 3, 2, 1, 0]),
+    arpeggio: macro([0, 0, 0, 1, 1, 1, 2, 2, 2, 3, 3]),
+    timbre: macro([1]),
+    group: 'toms',
+  }),
+  // DPCM: samples propios de samples.ts.
+  preset('bateria', 'bombo-profundo', 'Bombo profundo', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'bombo-profundo',
+    group: 'bombos',
+  }),
+  preset('bateria', 'bombo-seco', 'Bombo seco', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'bombo-seco',
+    group: 'bombos',
+  }),
+  preset('bateria', 'tom-grave', 'Tom grave', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'tom-grave',
+    group: 'toms',
+  }),
+  preset('bateria', 'tom-medio', 'Tom medio', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'tom-medio',
+    group: 'toms',
+  }),
+  preset('bateria', 'tom-agudo', 'Tom agudo', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'tom-agudo',
+    group: 'toms',
+  }),
+  preset('bateria', 'timpani', 'Timbal', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'timpani',
+    group: 'toms',
+  }),
+  preset('bateria', 'cencerro', 'Cencerro', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'cencerro',
+    group: 'percusion',
+  }),
+  preset('bateria', 'palmas-sample', 'Palmas de estudio', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'palmas',
+    group: 'percusion',
   }),
 
   // Efectos: sonidos de juego, de una sola vez.
@@ -203,7 +312,20 @@ export const PRESETS: readonly Preset[] = [
     arpeggio: macro([...repeat(0, 6), ...repeat(4, 6), ...repeat(7, 6), ...repeat(12, 6)]),
     timbre: macro([2]),
   }),
+  preset('efectos', 'impacto', 'Impacto', 'dpcm', DRUM_SAMPLE_PITCH, {
+    volume: macro([15]),
+    sampleId: 'impacto',
+  }),
 ];
+
+/**
+ * Todos los sonidos que ve la biblioteca. Hoy son los incorporados; un paquete de sonidos solo
+ * tendría que añadir los suyos aquí (cada `id` debe ser único y los samples DPCM, estar en `SAMPLES`).
+ */
+export const PRESETS: readonly Preset[] = BUILT_IN_PRESETS;
+
+/** Apartados de la batería, en el orden en que salen en la biblioteca. */
+export const DRUM_GROUPS: readonly string[] = ['bombos', 'cajas', 'toms', 'platillos', 'percusion'];
 
 export function findPreset(id: string): Preset | undefined {
   return PRESETS.find((p) => p.instrument.id === id);

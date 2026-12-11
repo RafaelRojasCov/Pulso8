@@ -42,13 +42,29 @@ test('añade el sonido soltado si es del tipo de la pista', () => {
   expect(names()).toHaveLength(3);
 });
 
-test('llega hasta ocho golpes, aunque se repita alguno cuando ya están todos', () => {
+test('llega hasta ocho golpes, siempre con un sonido distinto mientras la biblioteca los tenga', () => {
   while (canAddHit(dpcm())) addHit(dpcm().id, undefined, store);
   expect(dpcm().kit).toHaveLength(MAX_KIT);
   expect(MAX_KIT).toBe(8);
-  expect(dpcm().kit!.slice(0, 4).map((h) => h.name)).toEqual(['Bombo', 'Caja', 'Tom', 'Bombo']);
+  expect(dpcm().kit!.slice(0, 4).map((h) => h.name)).toEqual(['Bombo', 'Caja', 'Tom', 'Bombo profundo']);
+  expect(new Set(dpcm().kit!.map((h) => h.name)).size).toBe(8);
   expect(new Set(dpcm().kit!.map((h) => h.id)).size).toBe(8);
   expect(addHit(dpcm().id, undefined, store)).toBeNull();
+});
+
+test('los golpes nuevos se añaden por su id y suenan con su sample', () => {
+  expect(addHit(dpcm().id, 'preset-cencerro', store)).toBe(1);
+  expect(dpcm().kit![1]).toMatchObject({ name: 'Cencerro', instrument: { kind: 'dpcm', sampleId: 'cencerro' } });
+  expect(addHit(noise().id, 'preset-crash', store)).toBe(2);
+  expect(noise().kit![2]).toMatchObject({ name: 'Crash', instrument: { kind: 'noise' } });
+  // Cada uno va en su canal.
+  expect(addHit(noise().id, 'preset-cencerro', store)).toBeNull();
+  expect(addHit(dpcm().id, 'preset-crash', store)).toBeNull();
+  // Un solo paso de deshacer cada uno.
+  store.getState().undo();
+  store.getState().undo();
+  expect(names()).toEqual(['Caja de ruido', 'Hi-hat']);
+  expect(dpcm().kit).toHaveLength(1);
 });
 
 test('nextHitPreset solo ofrece batería del tipo de la pista', () => {

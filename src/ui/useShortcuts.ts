@@ -4,7 +4,10 @@ import { isDrumKind, type Track } from '../song/types';
 type PianoTrack = Pick<Track, 'id' | 'kind' | 'basePitch'>;
 
 export interface ShortcutActions {
+  /** Espacio: reproducir, pausar o reanudar. */
   toggle(): void;
+  /** Mayús + Espacio: parar y volver al principio. */
+  stop(): void;
   undo(): void;
   redo(): void;
   save(): void;
@@ -90,7 +93,7 @@ export function attachShortcuts(target: Window, actions: ShortcutActions): () =>
     if (code === 'Space') {
       if (within(event.target, OWN_SPACE)) return;
       event.preventDefault();
-      if (!event.repeat) actions.toggle();
+      if (!event.repeat) (event.shiftKey ? actions.stop : actions.toggle)();
       return;
     }
     const track = actions.selectedTrack();
@@ -131,6 +134,7 @@ export function useShortcuts(actions: ShortcutActions): void {
     () =>
       attachShortcuts(window, {
         toggle: () => latest.current.toggle(),
+        stop: () => latest.current.stop(),
         undo: () => latest.current.undo(),
         redo: () => latest.current.redo(),
         save: () => latest.current.save(),

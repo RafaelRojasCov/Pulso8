@@ -23,13 +23,24 @@ export function AudioSpike() {
   useEffect(() => {
     if (status !== 'playing') return;
     const ctx = ctxRef.current!;
-    const wallStart = performance.now();
-    const audioStart = ctx.currentTime;
+    // La base de deriva se toma 1 s después de que el reloj de audio empiece a avanzar;
+    // antes solo se mediría la latencia de arranque.
+    const settleMs = 1000;
+    const startAudio = ctx.currentTime;
+    let advancingSince: number | null = null;
+    let base: { wall: number; audio: number } | null = null;
     let maxDrift = 0;
     const timer = window.setInterval(() => {
-      const wall = (performance.now() - wallStart) / 1000;
-      const audio = ctx.currentTime - audioStart;
-      const drift = (wall - audio) * 1000;
+      const now = performance.now();
+      if (!base) {
+        if (advancingSince === null && ctx.currentTime > startAudio) advancingSince = now;
+        if (advancingSince !== null && now - advancingSince >= settleMs) {
+          base = { wall: now, audio: ctx.currentTime };
+        }
+        return;
+      }
+      const audio = ctx.currentTime - base.audio;
+      const drift = ((now - base.wall) / 1000 - audio) * 1000;
       maxDrift = Math.max(maxDrift, Math.abs(drift));
       setReadout({
         elapsed: audio,

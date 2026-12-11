@@ -1,6 +1,13 @@
 //! Motor desechable de la fase 0: pulso al 25 % en arpegio Do-Mi-Sol más ruido.
 //! Se sustituye por el motor real en la tarea 5. No reserva memoria al sonar.
 
+pub mod channel;
+pub mod dpcm;
+pub mod noise;
+pub mod pulse;
+pub mod triangle;
+pub mod tuning;
+
 const NOTE_SECONDS: f64 = 0.15;
 const ARPEGGIO_HZ: [f64; 3] = [523.25, 659.25, 783.99]; // Do5, Mi5, Sol5
 const PULSE_DUTY: f64 = 0.25;
@@ -43,7 +50,7 @@ impl Spike {
             let square = if self.pulse_phase < PULSE_DUTY { 1.0 } else { -1.0 };
             let pulse = square * PULSE_GAIN;
 
-            if self.frame % 6 == 0 {
+            if self.frame.is_multiple_of(6) {
                 let bit = (self.lfsr ^ (self.lfsr >> 1)) & 1;
                 self.lfsr = (self.lfsr >> 1) | (bit << 14);
                 self.noise_hold = if self.lfsr & 1 == 0 { 1.0 } else { -1.0 };

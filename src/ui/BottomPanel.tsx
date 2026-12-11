@@ -12,6 +12,8 @@ import { NONE, NORMAL, useTransition } from './motion';
 const HEADER = 48;
 const MIN_HEIGHT = 160;
 const DEFAULT_HEIGHT = 296;
+/** Lo que necesita el resto para que se vean todas las pistas; si sobra, es para el panel. */
+const COMFORTABLE = 440;
 /** Lo que ocupa el resto de la ventana: la barra superior y un mínimo para el patrón. */
 const RESERVED = 64 + 240;
 const MIN_WINDOW = 720;
@@ -26,17 +28,26 @@ function useWindowHeight(): number {
   );
 }
 
+interface BottomPanelProps {
+  open: boolean;
+  onOpenChange: (open: boolean) => void;
+  /** Lo que va en la cabecera, junto al nombre de la pista. */
+  tools?: ReactNode;
+  children: ReactNode;
+}
+
 /** Panel de la pista seleccionada: se pliega y cambia de altura. */
-export function BottomPanel({ children }: { children: ReactNode }) {
+export function BottomPanel({ open, onOpenChange, tools, children }: BottomPanelProps) {
   const tracks = useStudio((s) => s.song.tracks);
   const trackId = useStudio((s) => s.selectedTrackId);
-  const [open, setOpen] = useState(true);
-  const [wanted, setWanted] = useState(DEFAULT_HEIGHT);
+  /** Alto elegido; sin elegir, el que deja ver todas las pistas. */
+  const [wanted, setWanted] = useState<number | null>(null);
   const [dragging, setDragging] = useState(false);
   const transition = useTransition(NORMAL);
-  const max = useWindowHeight() - RESERVED;
+  const windowHeight = useWindowHeight();
+  const max = windowHeight - RESERVED;
   const clamp = (height: number) => Math.min(max, Math.max(MIN_HEIGHT, Math.round(height)));
-  const height = clamp(wanted);
+  const height = clamp(wanted ?? Math.max(DEFAULT_HEIGHT, windowHeight - COMFORTABLE));
   const track = tracks.find((t) => t.id === trackId)!;
 
   return (
@@ -54,7 +65,7 @@ export function BottomPanel({ children }: { children: ReactNode }) {
           min={MIN_HEIGHT}
           max={max}
           onResize={(next) => setWanted(clamp(next))}
-          onReset={() => setWanted(DEFAULT_HEIGHT)}
+          onReset={() => setWanted(null)}
           onDragChange={setDragging}
         />
       ) : (
@@ -63,10 +74,11 @@ export function BottomPanel({ children }: { children: ReactNode }) {
       <div className="flex h-bar shrink-0 items-center gap-3 pr-2 pl-4">
         <KindGlyph kind={track.kind} color={trackColor(tracks, track.id)} />
         <h2 className="flex-1 truncate text-title font-medium">{track.name}</h2>
+        {open && tools}
         <IconButton
           icon={open ? ChevronDown : ChevronUp}
           label={open ? es.panel.hide : es.panel.show}
-          onClick={() => setOpen(!open)}
+          onClick={() => onOpenChange(!open)}
         />
       </div>
       <div inert={!open} className="min-h-0 flex-1 overflow-hidden">

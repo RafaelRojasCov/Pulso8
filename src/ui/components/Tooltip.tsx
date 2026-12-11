@@ -25,12 +25,14 @@ export interface TooltipContent {
 }
 
 interface TooltipProps extends TooltipContent {
+  /** No hay nada que explicar ahora mismo. */
+  disabled?: boolean;
   /** Un único elemento que acepte `aria-describedby`. */
   children: ReactElement<{ 'aria-describedby'?: string }>;
 }
 
 /** Explicación de un control, al pasar el cursor o llegar con el teclado. */
-export function Tooltip({ children, ...content }: TooltipProps) {
+export function Tooltip({ children, disabled = false, ...content }: TooltipProps) {
   const [open, setOpen] = useState(false);
   const anchor = useRef<HTMLSpanElement>(null);
   const timer = useRef<ReturnType<typeof setTimeout>>(undefined);
@@ -77,8 +79,8 @@ export function Tooltip({ children, ...content }: TooltipProps) {
       }}
       onBlur={close}
     >
-      {cloneElement(children, open && content.hint ? { 'aria-describedby': id } : {})}
-      {open && createPortal(<Bubble {...content} id={id} anchor={anchor} />, document.body)}
+      {cloneElement(children, open && !disabled && content.hint ? { 'aria-describedby': id } : {})}
+      {open && !disabled && createPortal(<Bubble {...content} id={id} anchor={anchor} />, document.body)}
     </span>
   );
 }

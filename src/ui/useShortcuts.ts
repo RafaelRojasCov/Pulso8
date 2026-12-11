@@ -100,11 +100,12 @@ export function attachShortcuts(target: Window, actions: ShortcutActions): () =>
   };
 
   target.addEventListener('keydown', onKeyDown);
-  target.addEventListener('keyup', onKeyUp);
+  // En captura: ningún componente puede quedarse con el aviso y dejar la nota pegada.
+  target.addEventListener('keyup', onKeyUp, true);
   target.addEventListener('blur', release);
   return () => {
     target.removeEventListener('keydown', onKeyDown);
-    target.removeEventListener('keyup', onKeyUp);
+    target.removeEventListener('keyup', onKeyUp, true);
     target.removeEventListener('blur', release);
     release();
   };

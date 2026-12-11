@@ -147,6 +147,14 @@ describe('las filas Z–M y Q–P tocan la pista seleccionada', () => {
     expect(actions.previewOff).toHaveBeenCalledTimes(2);
   });
 
+  test('suelta la nota aunque un componente se quede con el aviso de la tecla', () => {
+    const target = mount('<div data-target></div>');
+    target.addEventListener('keyup', (event) => event.stopPropagation());
+    down('KeyC');
+    up('KeyC', {}, target);
+    expect(actions.previewOff).toHaveBeenCalledTimes(1);
+  });
+
   test('suelta la nota aunque el foco haya pasado a un campo', () => {
     const input = mount('<input data-target />');
     down('KeyC');

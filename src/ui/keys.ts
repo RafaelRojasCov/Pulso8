@@ -7,4 +7,5 @@ export const SHORTCUTS = {
   toggle: es.shortcuts.toggle,
   undo: es.shortcuts.undo[system],
   redo: es.shortcuts.redo[system],
+  zoom: es.roll.zoomHint[system],
 };

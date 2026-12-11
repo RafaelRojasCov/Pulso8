@@ -57,7 +57,7 @@ function sampleWords(bytes: Uint8Array): number[] {
 }
 
 /** De varias notas con el mismo inicio, la que suena: la más aguda; en batería, la fila más alta del kit (la menor). */
-function resolveSimultaneous(notes: Note[], drum: boolean): Note[] {
+export function resolveSimultaneous(notes: Note[], drum: boolean): Note[] {
   const winners = new Map<number, Note>();
   for (const note of notes) {
     const current = winners.get(note.start);

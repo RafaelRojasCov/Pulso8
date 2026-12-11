@@ -6,6 +6,11 @@ import { createStudioStore } from '../song/store';
 import { createPlayback, type PlayerLike } from './playback';
 import type { PlayerFrame } from './player';
 
+vi.mock('../song/compile', async (original) => {
+  const module = await original<typeof import('../song/compile')>();
+  return { ...module, compilePattern: vi.fn(module.compilePattern) };
+});
+
 class FakePlayer implements PlayerLike {
   log: string[] = [];
   loads: Int32Array[] = [];
@@ -104,6 +109,21 @@ describe('cargar', () => {
     playback.stop();
     playback.toggle();
     expect(player.loads).toHaveLength(1);
+  });
+
+  test('no compila si no ha cambiado nada de lo que suena', () => {
+    const { playback, s } = setup();
+    const compiled = vi.mocked(compilePattern).mock.calls.length;
+    s().selectTrack(s().song.tracks[3]!.id);
+    s().selectHit(1);
+    s().beginGesture();
+    s().endGesture();
+    s().markSaved();
+    playback.preview(s().song.tracks[0]!.id, 60);
+    playback.preview(s().song.tracks[0]!.id, 62);
+    expect(compilePattern).toHaveBeenCalledTimes(compiled);
+    s().edit((song) => void (song.bpm = 90));
+    expect(compilePattern).toHaveBeenCalledTimes(compiled + 1);
   });
 
   test('editar mientras suena no reinicia la reproducción', () => {

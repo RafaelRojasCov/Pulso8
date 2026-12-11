@@ -11,6 +11,7 @@ import { KindGlyph } from './components/KindGlyph';
 import { Switch } from './components/Switch';
 import { Tooltip } from './components/Tooltip';
 import { KIND_COLOR } from './kinds';
+import { setDraggedPreset } from './presetDrag';
 
 /** Lo que dura un clic al escuchar; mantener pulsado dura lo que se mantenga. */
 const AUDITION_MS = 400;
@@ -155,7 +156,10 @@ export function SoundLibrary() {
                     listen(preset);
                     audition.release(preset.instrument.id);
                   }}
-                  onDragStart={audition.stop}
+                  onDragStart={() => {
+                    audition.stop();
+                    setDraggedPreset({ preset, onlyThisPattern: onlyPattern });
+                  }}
                   onUse={() => use(preset)}
                 />
               ))}
@@ -236,6 +240,7 @@ function PresetItem({
         event.dataTransfer.effectAllowed = 'copy';
         onDragStart();
       }}
+      onDragEnd={() => setDraggedPreset(null)}
       className={`flex h-9 w-full items-center gap-3 rounded-control px-3 text-left transition-colors ${
         inUse ? 'bg-raised inset-ring inset-ring-edge' : 'hover:bg-raised-hover'
       } ${fits ? 'text-ink' : 'text-ink-soft'}`}

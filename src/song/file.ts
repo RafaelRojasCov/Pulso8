@@ -24,7 +24,7 @@ const TRACK_KINDS: readonly TrackKind[] = ['pulse', 'pulse', 'triangle', 'noise'
 const MAX_STEPS = 32;
 const MAX_NOTES = 8192;
 export const MAX_PATTERNS = 128;
-const MAX_KIT = 8;
+export const MAX_KIT = 8;
 
 export function serializeSong(song: Song): string {
   return JSON.stringify(song);

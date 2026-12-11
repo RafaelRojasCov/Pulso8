@@ -1,4 +1,4 @@
-import { useEffect } from 'react';
+import { useEffect, useState } from 'react';
 import { playback, usePlayback } from '../audio/playback';
 import { es } from '../i18n/es';
 import { useStudio } from '../song/store';
@@ -6,7 +6,8 @@ import { BottomPanel } from './BottomPanel';
 import { Notice } from './components/Notice';
 import { PatternBar } from './pattern/PatternBar';
 import { PatternView } from './pattern/PatternView';
-import { PianoRoll } from './piano/PianoRoll';
+import { PIANO_ROLL_ID, PianoRoll } from './piano/PianoRoll';
+import { RollTools } from './piano/RollTools';
 import { SoundLibrary } from './SoundLibrary';
 import { TopBar } from './TopBar';
 import { useShortcuts } from './useShortcuts';
@@ -43,6 +44,7 @@ function PlaybackError() {
 }
 
 export function App({ onSave = () => {} }: AppProps) {
+  const [panelOpen, setPanelOpen] = useState(true);
   useAudioOnFirstGesture();
   useShortcuts({
     toggle: playback.toggle,
@@ -57,6 +59,12 @@ export function App({ onSave = () => {} }: AppProps) {
     previewOff: playback.previewOff,
   });
 
+  const openRoll = () => {
+    setPanelOpen(true);
+    // Plegado no admite el foco: se espera a que se despliegue.
+    requestAnimationFrame(() => document.getElementById(PIANO_ROLL_ID)?.focus({ preventScroll: true }));
+  };
+
   return (
     <div className="grid h-full min-h-[720px] min-w-[1280px] grid-cols-[var(--spacing-sidebar)_minmax(0,1fr)] grid-rows-[var(--spacing-topbar)_minmax(0,1fr)] select-none">
       <TopBar />
@@ -64,9 +72,9 @@ export function App({ onSave = () => {} }: AppProps) {
       <div className="flex min-h-0 flex-col">
         <main aria-label={es.patterns.area} className="flex min-h-0 flex-1 flex-col">
           <PatternBar />
-          <PatternView />
+          <PatternView onOpenRoll={openRoll} />
         </main>
-        <BottomPanel>
+        <BottomPanel open={panelOpen} onOpenChange={setPanelOpen} tools={<RollTools />}>
           <PianoRoll />
         </BottomPanel>
       </div>

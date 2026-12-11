@@ -14,6 +14,8 @@ const FRAMES_PER_SECOND: f64 = 60.0;
 /// Margen en ticks (menos de una milésima de muestra) para que el redondeo acumulado de la
 /// posición no adelante una muestra lo que cae justo en ella.
 const TICK_MARGIN: f64 = 1e-6;
+/// Lo que dura el fundido al pausar y al reanudar, en segundos: lo justo para que no haya clic.
+const FADE_SECONDS: f64 = 0.003;
 
 pub struct Engine {
     sample_rate: f64,
@@ -33,6 +35,14 @@ pub struct Engine {
     scopes: [[f32; SCOPE_LEN * 2]; SLOTS],
     scope_pos: usize,
     playing: bool,
+    /// En pausa: no avanza, está callado y recuerda dónde estaba (`tick`).
+    paused: bool,
+    /// Volumen de salida (0 a 1) y hacia dónde va. Solo se aparta de 1 al pausar y reanudar.
+    gain: f32,
+    gain_target: f32,
+    gain_step: f32,
+    /// Al pausar: en cuanto la salida está callada, se cortan las voces de la canción.
+    cut_when_silent: bool,
     /// Posición de la próxima muestra. Las notas anteriores (salvo `TICK_MARGIN`) ya se
     /// han disparado.
     tick: f64,
@@ -64,6 +74,11 @@ impl Engine {
             scopes: [[0.0; SCOPE_LEN * 2]; SLOTS],
             scope_pos: 0,
             playing: false,
+            paused: false,
+            gain: 1.0,
+            gain_target: 1.0,
+            gain_step: (1.0 / (FADE_SECONDS * rate)) as f32,
+            cut_when_silent: false,
             tick: 0.0,
             start_tick: 0.0,
             ticks_per_sample: 0.0,
@@ -81,7 +96,7 @@ impl Engine {
         for track in 0..MAX_TRACKS {
             self.voices[track] = self.voices[track].and_then(|voice| self.carry_over(track, voice));
         }
-        if self.playing {
+        if self.playing || self.paused {
             if self.tick >= self.song.loop_end {
                 self.release_song_voices(f64::INFINITY);
                 if self.song.looping {
@@ -90,7 +105,9 @@ impl Engine {
                     self.finish();
                 }
             }
-            self.next_note = self.song.first_note_from(self.tick - TICK_MARGIN);
+            if self.playing {
+                self.next_note = self.song.first_note_from(self.tick - TICK_MARGIN);
+            }
         }
         for slot in 0..SLOTS {
             self.refresh(slot);
@@ -104,6 +121,8 @@ impl Engine {
             return;
         }
         self.cut_voices(|voice| !voice.preview);
+        self.unmute();
+        self.paused = false;
         let from = if from_tick.is_finite() {
             from_tick.max(0.0)
         } else {
@@ -119,14 +138,62 @@ impl Engine {
         self.playing = self.tick < self.song.loop_end;
     }
 
-    /// Para, calla todo y vuelve al punto de partida.
+    /// Para, calla todo y vuelve al punto de partida. También desde la pausa.
     pub fn stop(&mut self) {
         self.cut_voices(|_| true);
+        self.unmute();
         self.finish();
+    }
+
+    /// Pausa: la posición se queda donde está, el sonido se apaga con un fundido de unos
+    /// milisegundos (sin clic) y no queda ninguna nota de la canción. Sin efecto si no suena.
+    pub fn pause(&mut self) {
+        if !self.playing {
+            return;
+        }
+        self.playing = false;
+        self.paused = true;
+        self.gain_target = 0.0;
+        self.cut_when_silent = true;
+    }
+
+    /// Sigue desde donde se pausó. Las notas que estaban sonando en ese punto vuelven a
+    /// sonar (desde su principio); las que empiezan después, a su hora. Sin efecto si no está pausado.
+    pub fn resume(&mut self) {
+        if !self.paused {
+            return;
+        }
+        // Si se reanuda en medio del fundido, se termina de cortar lo que quedaba.
+        self.cut_voices(|voice| !voice.preview);
+        self.cut_when_silent = false;
+        self.gain_target = 1.0;
+        self.paused = false;
+        if self.song.looping {
+            self.tick = self.wrapped(self.tick);
+        }
+        if self.tick >= self.song.loop_end {
+            self.finish();
+            return;
+        }
+        let tick = self.tick;
+        let before = self.song.first_note_from(tick - TICK_MARGIN);
+        for index in 0..before {
+            let note = self.song.notes[index];
+            let held = self.voices[note.track].is_some_and(|v| v.preview && v.is_held());
+            if f64::from(note.end) > tick && !held && !self.song.tracks[note.track].muted {
+                self.start_voice(&note, false);
+            }
+        }
+        self.next_note = before;
+        self.playing = true;
     }
 
     pub fn is_playing(&self) -> bool {
         self.playing
+    }
+
+    pub fn is_paused(&self) -> bool {
+        self.paused
     }
 
     /// Posición en ticks.
@@ -136,6 +203,8 @@ impl Engine {
 
     /// Toca una nota suelta en la pista hasta `preview_off` o la siguiente en ella.
     pub fn preview(&mut self, track: usize, instrument: usize, pitch: i32, velocity: i32) {
+        // En pausa la salida está callada: una nota suelta debe oírse.
+        self.unmute();
         if track < self.song.tracks.len() && instrument < self.song.instruments.len() {
             let note = Note {
                 track,
@@ -190,8 +259,29 @@ impl Engine {
         self.chip.read(out);
         for sample in out {
             let (clean, tv) = (self.clean.process(*sample), self.tv.process(*sample));
-            *sample = if self.song.tv { tv } else { clean }.clamp(-1.0, 1.0);
+            let filtered = if self.song.tv { tv } else { clean };
+            *sample = (filtered * self.next_gain()).clamp(-1.0, 1.0);
         }
+        if self.cut_when_silent && self.gain == 0.0 {
+            self.cut_when_silent = false;
+            self.cut_voices(|voice| !voice.preview);
+        }
+    }
+
+    /// El volumen de la próxima muestra: se acerca a su destino sin saltos.
+    fn next_gain(&mut self) -> f32 {
+        if self.gain < self.gain_target {
+            self.gain = (self.gain + self.gain_step).min(self.gain_target);
+        } else if self.gain > self.gain_target {
+            self.gain = (self.gain - self.gain_step).max(self.gain_target);
+        }
+        self.gain
+    }
+
+    /// Vuelve a dejar oír la salida, con un fundido de entrada si estaba callada.
+    fn unmute(&mut self) {
+        self.cut_when_silent = false;
+        self.gain_target = 1.0;
     }
 
     // --- Transporte ---
@@ -221,6 +311,7 @@ impl Engine {
 
     fn finish(&mut self) {
         self.playing = false;
+        self.paused = false;
         self.tick = self.start_tick;
     }
 

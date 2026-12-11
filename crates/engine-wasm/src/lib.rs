@@ -108,6 +108,23 @@ pub extern "C" fn p8_stop() {
     with_engine(|engine| engine.stop());
 }
 
+/// Pausa: se queda en la posición actual y se calla con un fundido corto.
+#[unsafe(no_mangle)]
+pub extern "C" fn p8_pause() {
+    with_engine(|engine| engine.pause());
+}
+
+/// Sigue desde donde se pausó (nada si no estaba en pausa).
+#[unsafe(no_mangle)]
+pub extern "C" fn p8_resume() {
+    with_engine(|engine| engine.resume());
+}
+
+#[unsafe(no_mangle)]
+pub extern "C" fn p8_is_paused() -> i32 {
+    i32::from(with_engine(|engine| engine.is_paused()).unwrap_or(false))
+}
+
 /// Posición en ticks.
 #[unsafe(no_mangle)]
 pub extern "C" fn p8_position() -> f64 {
@@ -235,10 +252,13 @@ mod tests {
         assert_eq!(p8_load_song(0), ERR_NOT_INIT);
         p8_play(0.0);
         p8_stop();
+        p8_pause();
+        p8_resume();
         p8_preview(0, 0, 60, 15);
         p8_preview_off();
         assert_eq!(p8_position(), 0.0);
         assert_eq!(p8_is_playing(), 0);
+        assert_eq!(p8_is_paused(), 0);
         p8_render(2000);
         assert_eq!(peak(MAX_FRAMES), 0.0);
         let scope = unsafe { core::slice::from_raw_parts(p8_scope_ptr(0), SCOPE_LEN) };
@@ -284,5 +304,30 @@ mod tests {
 
         p8_stop();
         assert_eq!(p8_is_playing(), 0);
+    }
+
+    #[test]
+    fn pauses_resumes_and_stops_from_pause() {
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        p8_init(48_000.0);
+        assert_eq!(write_song(&one_note_song()), 0);
+        p8_play(0.0);
+        p8_render(1024);
+        p8_pause();
+        let at = p8_position();
+        assert!(at > 0.0);
+        assert_eq!((p8_is_playing(), p8_is_paused()), (0, 1));
+        p8_render(1024);
+        p8_render(1024);
+        assert_eq!(p8_position(), at);
+        assert_eq!(peak(1024), 0.0);
+        p8_resume();
+        assert_eq!((p8_is_playing(), p8_is_paused()), (1, 0));
+        p8_render(1024);
+        assert!(p8_position() > at);
+        p8_pause();
+        p8_stop();
+        assert_eq!((p8_is_playing(), p8_is_paused()), (0, 0));
+        assert_eq!(p8_position(), 0.0);
     }
 }

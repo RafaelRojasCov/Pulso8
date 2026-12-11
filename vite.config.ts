@@ -13,5 +13,5 @@ export default defineConfig({
   // El worker de exportación es un módulo: ES, no IIFE, para que lleve sus imports sin más.
   worker: { format: 'es' },
   clearScreen: false,
-  test: { environment: 'node' },
+  test: { environment: 'node', include: ['src/**/*.test.{ts,tsx}'] },
 });

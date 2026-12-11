@@ -23,6 +23,7 @@ export function Playhead({ pixelsPerTick, offset }: PlayheadProps) {
   return (
     <div
       ref={ref}
+      data-playhead
       aria-hidden
       className="pointer-events-none invisible absolute inset-y-0 z-5 w-0.5 bg-ink will-change-transform"
       style={{ left: offset }}

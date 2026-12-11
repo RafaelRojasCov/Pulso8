@@ -5,3 +5,6 @@ dist/
 .superpowers/
 public/pulso8.wasm
 src-tauri/gen/
+e2e-results/
+playwright-report/
+test-results/

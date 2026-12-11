@@ -37,7 +37,7 @@ export function pianoPitch(code: string, track: Pick<Track, 'kind' | 'basePitch'
 }
 
 const NOT_TEXT = ['button', 'checkbox', 'color', 'file', 'image', 'radio', 'range', 'reset', 'submit'];
-const TEXT_FIELD = `input${NOT_TEXT.map((type) => `:not([type="${type}"])`).join('')}, textarea, [contenteditable]:not([contenteditable="false"])`;
+export const TEXT_FIELD = `input${NOT_TEXT.map((type) => `:not([type="${type}"])`).join('')}, textarea, [contenteditable]:not([contenteditable="false"])`;
 /** Controles que usan el espacio y las letras para lo suyo. */
 const OWN_KEYS = 'select, [role="menu"], [role="listbox"], [role="combobox"], dialog, [role="dialog"], [role="alertdialog"]';
 

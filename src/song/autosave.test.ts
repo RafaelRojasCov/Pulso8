@@ -210,6 +210,29 @@ describe('borrar', () => {
     expect(t.data.has(AUTOSAVE_KEY)).toBe(false);
   });
 
+  test('tras borrar, flush no vuelve a escribirlo (No guardar al cerrar)', async () => {
+    const t = setup();
+    await t.autosave.restore();
+    t.autosave.start();
+    t.edit();
+    await t.autosave.clear();
+    await t.autosave.flush();
+    await vi.advanceTimersByTimeAsync(5000);
+    expect(t.kv.set).not.toHaveBeenCalled();
+    expect(t.data.has(AUTOSAVE_KEY)).toBe(false);
+  });
+
+  test('un cambio posterior a borrar vuelve a autoguardar', async () => {
+    const t = setup();
+    await t.autosave.restore();
+    t.autosave.start();
+    t.edit('Uno');
+    await t.autosave.clear();
+    t.edit('Dos');
+    await vi.advanceTimersByTimeAsync(3000);
+    expect(t.data.has(AUTOSAVE_KEY)).toBe(true);
+  });
+
   test('un error al borrar no rompe nada', async () => {
     const t = setup();
     t.kv.del.mockRejectedValue(new Error('x'));

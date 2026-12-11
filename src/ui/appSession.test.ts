@@ -1,0 +1,50 @@
+// @vitest-environment happy-dom
+import { beforeEach, expect, test, vi } from 'vitest';
+import type { Host, HostHooks } from '../platform/files';
+
+const hooks = vi.hoisted(() => ({ current: null as HostHooks | null }));
+vi.mock('../audio/playback', () => ({ playback: { stop: vi.fn() } }));
+vi.mock('../platform', () => ({
+  loadHost: async (): Promise<Host> => ({
+    files: { open: async () => null, save: async () => null, saveBinary: async () => false },
+    attach: (given) => {
+      hooks.current = given;
+      return () => {};
+    },
+  }),
+}));
+
+const { attachHost, autosave, session } = await import('./appSession');
+const { useStudio } = await import('../song/store');
+const { createSong } = await import('../song/factory');
+
+beforeEach(async () => {
+  useStudio.getState().replaceSong(createSong());
+  await attachHost();
+});
+
+test('isDirty confirma antes el campo que se está escribiendo', () => {
+  document.body.innerHTML = '<input id="f" />';
+  const field = document.getElementById('f') as HTMLInputElement;
+  field.addEventListener('blur', () => useStudio.getState().edit((song) => void (song.bpm = 99)));
+  field.focus();
+  expect(hooks.current!.isDirty()).toBe(true);
+});
+
+test('beforeClose vuelca el autoguardado y espera a los guardados en curso', async () => {
+  const flush = vi.spyOn(autosave, 'flush').mockResolvedValue();
+  let finished = false;
+  const settled = vi.spyOn(session, 'settled').mockImplementation(
+    () => new Promise<void>((resolve) => setTimeout(() => ((finished = true), resolve()), 20)),
+  );
+  await hooks.current!.beforeClose();
+  expect(flush).toHaveBeenCalled();
+  expect(settled).toHaveBeenCalled();
+  expect(finished).toBe(true);
+});
+
+test('beforeClose no falla aunque el autoguardado falle', async () => {
+  vi.spyOn(autosave, 'flush').mockRejectedValue(new Error('x'));
+  vi.spyOn(session, 'settled').mockResolvedValue();
+  await expect(hooks.current!.beforeClose()).resolves.toBeUndefined();
+});

@@ -67,6 +67,8 @@ export function createAutosave({
   let pending = false;
   /** false si no se pudo leer lo anterior: escribir encima lo perdería. */
   let writable = true;
+  /** Se borró a propósito (cerrar sin guardar): nada lo vuelve a escribir hasta el próximo cambio. */
+  let discarded = false;
   let unsubscribe: (() => void) | undefined;
   /** Las escrituras van una tras otra, en el orden en que se pidieron. */
   let queue: Promise<void> = Promise.resolve();
@@ -80,7 +82,7 @@ export function createAutosave({
     clearTimeout(timer);
     timer = undefined;
     pending = false;
-    if (!writable) return Promise.resolve();
+    if (!writable || discarded) return Promise.resolve();
     const { song, dirty } = studio.getState();
     // Se serializa ahora: lo que se escriba es lo que había al pedirlo.
     const value: Stored = { text: serializeSong(song), dirty };
@@ -89,6 +91,7 @@ export function createAutosave({
 
   const schedule = () => {
     if (!writable) return;
+    discarded = false;
     pending = true;
     clearTimeout(timer);
     timer = setTimeout(() => void write(), delay);
@@ -157,6 +160,7 @@ export function createAutosave({
 
     /** Quita el autoguardado y lo que estaba por escribirse. */
     async clear(): Promise<void> {
+      discarded = true;
       clearTimeout(timer);
       timer = undefined;
       pending = false;

@@ -32,10 +32,14 @@ export function createSession(deps: SessionDeps) {
   /** Dónde se guardó o de dónde se abrió la canción actual; null si aún no tiene archivo. */
   let handle: unknown = null;
   let saves: Promise<unknown> = Promise.resolve();
+  /** Sube cada vez que se pone otra canción: un guardado de la anterior ya no puede tocar nada. */
+  let generation = 0;
   /** Hay una pregunta o una apertura a medias: no se empieza otra. */
   let busy = false;
 
-  async function writeSong(forceAsk: boolean): Promise<boolean> {
+  async function writeSong(forceAsk: boolean, requested: number): Promise<boolean> {
+    // Pedido para otra canción que ya no está: no hay nada que guardar.
+    if (requested !== generation) return false;
     deps.commitEdits();
     // Lo que se guarda y lo que se da por guardado es esta misma canción.
     const song = studio.getState().song;
@@ -47,10 +51,12 @@ export function createSession(deps: SessionDeps) {
         forceAsk || handle === null ? undefined : handle,
       );
     } catch (error) {
-      deps.notify(es.file.saveFailed(reasonOf(error)));
+      if (requested === generation) deps.notify(es.file.saveFailed(reasonOf(error)));
       return false;
     }
     if (result === null || result === undefined) return false;
+    // La canción cambió mientras se escribía: ese archivo no es el de la actual.
+    if (requested !== generation) return false;
     handle = result;
     studio.getState().markSaved(song);
     return true;
@@ -58,13 +64,15 @@ export function createSession(deps: SessionDeps) {
 
   /** Los guardados se hacen de uno en uno, en el orden pedido. */
   function save(forceAsk: boolean): Promise<boolean> {
-    const run = saves.then(() => writeSong(forceAsk));
+    const requested = generation;
+    const run = saves.then(() => writeSong(forceAsk, requested));
     saves = run.catch(() => {});
     return run;
   }
 
   /** ¿Se puede seguir con lo que iba a reemplazar la canción? Pregunta si hay cambios. */
   async function canReplace(): Promise<boolean> {
+    deps.commitEdits();
     if (!studio.getState().dirty) return true;
     const choice = await deps.askUnsaved();
     if (choice === 'cancel') return false;
@@ -86,6 +94,7 @@ export function createSession(deps: SessionDeps) {
   }
 
   function replace(song: Song, next: unknown, dirty = false): void {
+    generation += 1;
     deps.stopPlayback();
     handle = next;
     studio.getState().replaceSong(song, { dirty });
@@ -103,6 +112,9 @@ export function createSession(deps: SessionDeps) {
 
   return {
     save: () => save(false),
+
+    /** Termina cuando acaban los guardados en curso (sirve a quien va a cerrar). */
+    settled: () => saves.then(() => {}),
     saveAs: () => save(true),
 
     newSong: () =>
@@ -128,6 +140,7 @@ export function createSession(deps: SessionDeps) {
     /** Para el cierre de la ventana: true si se puede cerrar. */
     requestClose: () =>
       exclusive(async () => {
+        deps.commitEdits();
         if (!studio.getState().dirty) return true;
         const choice = await deps.askUnsaved();
         if (choice === 'cancel') return false;

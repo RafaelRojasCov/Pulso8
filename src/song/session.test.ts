@@ -389,4 +389,124 @@ describe('recuperar', () => {
   });
 });
 
+describe('un guardado lento mientras se cambia de canción', () => {
+  /** Empieza un guardado que no termina hasta `finish`. */
+  function slowSave() {
+    const t = setup();
+    t.edit();
+    const slow = deferred<unknown>();
+    t.files.save.mockReturnValueOnce(slow.promise);
+    const saving = t.session.save();
+    return { t, slow, saving };
+  }
+  const nextSaveHandle = async (t: ReturnType<typeof setup>) => {
+    t.files.save.mockClear();
+    t.files.save.mockResolvedValue('handle-new');
+    await t.session.save();
+    return t.files.save.mock.calls[0]![2];
+  };
+
+  test('Nueva: el guardado viejo no pone su archivo ni su línea base en la canción nueva', async () => {
+    const { t, slow, saving } = slowSave();
+    await vi.waitFor(() => expect(t.files.save).toHaveBeenCalled());
+    t.answer('discard');
+    await t.session.newSong();
+    slow.resolve('handle-old');
+    expect(await saving).toBe(false);
+    expect(t.state().dirty).toBe(false);
+    expect(await nextSaveHandle(t)).toBeUndefined();
+  });
+
+  test('Abrir: igual', async () => {
+    const { t, slow, saving } = slowSave();
+    await vi.waitFor(() => expect(t.files.save).toHaveBeenCalled());
+    t.answer('discard');
+    t.files.open.mockResolvedValue(file(serializeSong(other())));
+    await t.session.open();
+    slow.resolve('handle-old');
+    await saving;
+    expect(t.state().song.title).toBe('Otra');
+    expect(t.state().dirty).toBe(false);
+    expect(await nextSaveHandle(t)).toBe('h-otra.pulso8');
+  });
+
+  test('un archivo de fuera: igual', async () => {
+    const { t, slow, saving } = slowSave();
+    await vi.waitFor(() => expect(t.files.save).toHaveBeenCalled());
+    t.answer('discard');
+    await t.session.openFile(file(serializeSong(other()), 'fuera.pulso8'));
+    slow.resolve('handle-old');
+    await saving;
+    expect(t.state().dirty).toBe(false);
+    expect(await nextSaveHandle(t)).toBe('h-fuera.pulso8');
+  });
+
+  test('un guardado que sigue en la cola no escribe la canción nueva', async () => {
+    const { t, slow, saving } = slowSave();
+    await vi.waitFor(() => expect(t.files.save).toHaveBeenCalled());
+    const queued = t.session.save();
+    t.answer('discard');
+    await t.session.newSong();
+    slow.resolve('handle-old');
+    await Promise.all([saving, queued]);
+    expect(t.files.save).toHaveBeenCalledTimes(1);
+    expect(await queued).toBe(false);
+  });
+
+  test('un guardado del mismo patrón sigue funcionando si no se cambió de canción', async () => {
+    const { t, slow, saving } = slowSave();
+    slow.resolve('h');
+    expect(await saving).toBe(true);
+    expect(t.state().dirty).toBe(false);
+  });
+});
+
+describe('confirma lo que se está escribiendo antes de mirar si hay cambios', () => {
+  const typing = (t: ReturnType<typeof setup>) => t.commitEdits.mockImplementation(() => t.edit());
+
+  test('Nueva', async () => {
+    const t = setup();
+    typing(t);
+    await t.session.newSong();
+    expect(t.askUnsaved).toHaveBeenCalledTimes(1);
+  });
+
+  test('Abrir', async () => {
+    const t = setup();
+    typing(t);
+    t.files.open.mockResolvedValue(file(serializeSong(other())));
+    await t.session.open();
+    expect(t.askUnsaved).toHaveBeenCalledTimes(1);
+  });
+
+  test('un archivo de fuera', async () => {
+    const t = setup();
+    typing(t);
+    await t.session.openFile(file(serializeSong(other())));
+    expect(t.askUnsaved).toHaveBeenCalledTimes(1);
+  });
+
+  test('cerrar', async () => {
+    const t = setup();
+    typing(t);
+    expect(await t.session.requestClose()).toBe(false);
+    expect(t.askUnsaved).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe('settled', () => {
+  test('espera a los guardados en curso', async () => {
+    const t = setup();
+    const slow = deferred<unknown>();
+    t.files.save.mockReturnValueOnce(slow.promise);
+    void t.session.save();
+    let done = false;
+    void t.session.settled().then(() => (done = true));
+    await Promise.resolve();
+    expect(done).toBe(false);
+    slow.resolve('h');
+    await vi.waitFor(() => expect(done).toBe(true));
+  });
+});
+
 beforeEach(() => vi.clearAllMocks());

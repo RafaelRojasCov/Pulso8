@@ -100,6 +100,7 @@ function attach(overrides: Partial<Parameters<ReturnType<typeof createTauriHost>
   const hooks = {
     isDirty: () => true,
     requestClose: vi.fn(async () => true),
+    beforeClose: vi.fn(async () => {}),
     openRequested: vi.fn(),
     openFailed: vi.fn(),
     ...overrides,
@@ -116,28 +117,37 @@ describe('cerrar la ventana', () => {
     return event;
   };
 
-  test('sin cambios no interviene', async () => {
-    attach({ isDirty: () => false });
-    await flush();
-    const event = await close();
-    expect(event.preventDefault).not.toHaveBeenCalled();
-    expect(mocks.destroy).not.toHaveBeenCalled();
-  });
-
-  test('con cambios pregunta y cierra si se puede', async () => {
-    const hooks = attach();
+  test('sin cambios también espera al guardado de salida antes de cerrar', async () => {
+    const order: string[] = [];
+    const hooks = attach({
+      beforeClose: async () => void order.push('flush'),
+    });
+    mocks.destroy.mockImplementationOnce(async () => void order.push('destroy'));
     await flush();
     const event = await close();
     expect(event.preventDefault).toHaveBeenCalled();
     expect(hooks.requestClose).toHaveBeenCalled();
-    expect(mocks.destroy).toHaveBeenCalled();
+    expect(order).toEqual(['flush', 'destroy']);
   });
 
-  test('con cambios y Cancelar, no cierra', async () => {
-    attach({ requestClose: async () => false });
+  test('con cambios, si se puede cerrar, antes se vuelca el autoguardado', async () => {
+    const order: string[] = [];
+    attach({
+      requestClose: async () => (order.push('ask'), true),
+      beforeClose: async () => void order.push('flush'),
+    });
+    mocks.destroy.mockImplementationOnce(async () => void order.push('destroy'));
+    await flush();
+    await close();
+    expect(order).toEqual(['ask', 'flush', 'destroy']);
+  });
+
+  test('con Cancelar no cierra ni vuelca nada', async () => {
+    const hooks = attach({ requestClose: async () => false });
     await flush();
     await close();
     expect(mocks.destroy).not.toHaveBeenCalled();
+    expect(hooks.beforeClose).not.toHaveBeenCalled();
   });
 
   test('si el diálogo falla, se cierra igualmente', async () => {
@@ -151,15 +161,31 @@ describe('cerrar la ventana', () => {
     expect(mocks.destroy).toHaveBeenCalled();
   });
 
-  test('si no se sabe si hay cambios, se cierra', async () => {
+  test('si el guardado de salida falla, se cierra igualmente', async () => {
     attach({
-      isDirty: () => {
-        throw new Error('x');
+      beforeClose: async () => {
+        throw new Error('almacén roto');
       },
     });
     await flush();
-    const event = await close();
-    expect(event.preventDefault).not.toHaveBeenCalled();
+    await close();
+    expect(mocks.destroy).toHaveBeenCalled();
+  });
+
+  test('si el guardado de salida no responde, se cierra pasado un tiempo', async () => {
+    vi.useFakeTimers();
+    try {
+      attach({ beforeClose: () => new Promise(() => {}) });
+      await vi.advanceTimersByTimeAsync(0);
+      const closing = close();
+      await vi.advanceTimersByTimeAsync(500);
+      expect(mocks.destroy).not.toHaveBeenCalled();
+      await vi.advanceTimersByTimeAsync(5000);
+      await closing;
+      expect(mocks.destroy).toHaveBeenCalledTimes(1);
+    } finally {
+      vi.useRealTimers();
+    }
   });
 });
 

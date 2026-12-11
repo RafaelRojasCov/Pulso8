@@ -5,6 +5,7 @@ import { loadHost } from '../platform';
 import { createAutosave } from '../song/autosave';
 import { createSession } from '../song/session';
 import { useStudio } from '../song/store';
+import { commitEdits } from './commitEdits';
 import { fileUi } from './fileUi';
 
 let hostLoading: Promise<Host> | null = null;
@@ -27,11 +28,7 @@ export const session = createSession({
   studio: useStudio,
   files,
   stopPlayback: playback.stop,
-  commitEdits: () => {
-    // Un campo de texto solo entrega lo escrito al perder el foco.
-    const active = document.activeElement;
-    if (active instanceof HTMLElement) active.blur();
-  },
+  commitEdits,
   askUnsaved: () => fileUi.askUnsaved(useStudio.getState().song.title),
   notify: fileUi.notify,
   discardAutosave: () => autosave.clear(),
@@ -49,8 +46,15 @@ export async function startAutosave(): Promise<void> {
 /** Engancha el cierre de la ventana y los archivos que llegan de fuera. */
 export async function attachHost(): Promise<void> {
   (await host()).attach({
-    isDirty: () => useStudio.getState().dirty,
+    isDirty: () => {
+      commitEdits();
+      return useStudio.getState().dirty;
+    },
     requestClose: () => session.requestClose(),
+    beforeClose: async () => {
+      // Lo pendiente del autoguardado y los guardados en curso, sin que uno estorbe al otro.
+      await Promise.allSettled([autosave.flush(), session.settled()]);
+    },
     openRequested: (file) => void session.openFile(file),
     openFailed: (reason) => fileUi.notify(es.file.openFailedAny(reason)),
   });

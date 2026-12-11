@@ -22,6 +22,8 @@ export interface HostHooks {
   isDirty(): boolean;
   /** El usuario quiere cerrar la ventana: true si se puede cerrar. */
   requestClose(): Promise<boolean>;
+  /** Último paso antes de cerrar la ventana: vuelca el autoguardado y espera a los guardados en curso. */
+  beforeClose(): Promise<void>;
   /** Se pidió abrir un archivo desde fuera (doble clic en el sistema). */
   openRequested(file: OpenedFile): void;
   /** No se pudo leer el archivo que se pidió abrir desde fuera. */

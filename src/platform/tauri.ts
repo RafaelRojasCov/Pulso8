@@ -49,7 +49,20 @@ const files: FilePort = {
 };
 
 /** Engancha el cierre de la ventana y las canciones que el sistema pide abrir. */
-function attach({ isDirty, requestClose, openRequested, openFailed }: HostHooks): () => void {
+/** Lo máximo que se espera, al cerrar, a que el almacén o un guardado respondan. */
+export const CLOSE_WAIT_MS = 3000;
+
+async function within(task: Promise<void>, ms: number): Promise<void> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const limit = new Promise<void>((resolve) => (timer = setTimeout(resolve, ms)));
+  try {
+    await Promise.race([task, limit]);
+  } finally {
+    clearTimeout(timer);
+  }
+}
+
+function attach({ requestClose, beforeClose, openRequested, openFailed }: HostHooks): () => void {
   const disposers: Array<() => void> = [];
   let detached = false;
   const keep = (dispose: () => void) => (detached ? dispose() : void disposers.push(dispose));
@@ -65,13 +78,7 @@ function attach({ isDirty, requestClose, openRequested, openFailed }: HostHooks)
   const win = getCurrentWindow();
   win
     .onCloseRequested(async (event) => {
-      let dirty = false;
-      try {
-        dirty = isDirty();
-      } catch {
-        // Si no se sabe, se cierra: la ventana nunca debe quedarse sin poder cerrarse.
-      }
-      if (!dirty) return;
+      // Siempre se pasa por aquí: antes de cerrar hay que volcar el autoguardado.
       event.preventDefault();
       let close = true;
       try {
@@ -79,7 +86,13 @@ function attach({ isDirty, requestClose, openRequested, openFailed }: HostHooks)
       } catch {
         // El diálogo falló: se cierra igualmente, el autoguardado conserva la canción.
       }
-      if (close) await win.destroy();
+      if (!close) return;
+      try {
+        await within(beforeClose(), CLOSE_WAIT_MS);
+      } catch {
+        // Un almacén roto no debe impedir cerrar.
+      }
+      await win.destroy();
     })
     .then(keep, () => {});
 

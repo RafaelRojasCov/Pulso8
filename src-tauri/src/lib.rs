@@ -1,3 +1,5 @@
+#[cfg(target_os = "macos")]
+mod menu;
 mod opened;
 
 use std::path::{Path, PathBuf};
@@ -39,7 +41,10 @@ fn frontend_ready(app: AppHandle, pending: State<'_, Pending>) -> Option<String>
 }
 
 pub fn run() {
-    let app = tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(target_os = "macos")]
+    let builder = builder.menu(menu::build).on_menu_event(menu::on_event);
+    let app = builder
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_fs::init())
         .manage(Pending::default())

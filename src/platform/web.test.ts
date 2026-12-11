@@ -137,6 +137,7 @@ describe('beforeunload', () => {
     const detach = createWebHost(window).attach({
       isDirty: () => dirty,
       requestClose: async () => true,
+      beforeClose: async () => {},
       openRequested: () => {},
       openFailed: () => {},
     });

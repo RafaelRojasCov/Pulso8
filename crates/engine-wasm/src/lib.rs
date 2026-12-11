@@ -120,6 +120,13 @@ pub extern "C" fn p8_resume() {
     with_engine(|engine| engine.resume());
 }
 
+/// Salta a `tick`: en pausa o parado, deja la pausa ahí; sonando, se calla con un fundido corto y
+/// sigue desde ahí. Se acota al patrón.
+#[unsafe(no_mangle)]
+pub extern "C" fn p8_seek(tick: f64) {
+    with_engine(|engine| engine.seek(tick));
+}
+
 #[unsafe(no_mangle)]
 pub extern "C" fn p8_is_paused() -> i32 {
     i32::from(with_engine(|engine| engine.is_paused()).unwrap_or(false))
@@ -255,6 +262,7 @@ mod tests {
         p8_stop();
         p8_pause();
         p8_resume();
+        p8_seek(100.0);
         p8_preview(0, 0, 60, 15);
         p8_preview_off();
         assert_eq!(p8_position(), 0.0);
@@ -329,6 +337,36 @@ mod tests {
         p8_pause();
         p8_stop();
         assert_eq!((p8_is_playing(), p8_is_paused()), (0, 0));
+        assert_eq!(p8_position(), 0.0);
+    }
+
+    #[test]
+    fn seeks_while_stopped_paused_and_playing() {
+        let _guard = LOCK.lock().unwrap_or_else(|e| e.into_inner());
+        p8_init(48_000.0);
+        assert_eq!(write_song(&one_note_song()), 0);
+        // Parado: queda en pausa en ese punto.
+        p8_seek(100.0);
+        assert_eq!((p8_is_playing(), p8_is_paused()), (0, 1));
+        assert_eq!(p8_position(), 100.0);
+        // En pausa: cambia el punto.
+        p8_seek(-5.0);
+        assert_eq!(p8_position(), 0.0);
+        p8_seek(1e9);
+        assert_eq!(p8_position(), 384.0);
+        p8_seek(f64::NAN);
+        assert_eq!(p8_position(), 0.0);
+        p8_resume();
+        p8_render(1024);
+        assert!(p8_position() > 0.0);
+        // Sonando: la posición ya es la nueva y se sigue desde ahí.
+        p8_seek(200.0);
+        assert_eq!((p8_is_playing(), p8_is_paused()), (1, 0));
+        assert_eq!(p8_position(), 200.0);
+        p8_render(1024);
+        p8_render(1024);
+        assert!(p8_position() > 200.0);
+        p8_stop();
         assert_eq!(p8_position(), 0.0);
     }
 }

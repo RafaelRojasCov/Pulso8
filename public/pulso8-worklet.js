@@ -1,11 +1,11 @@
 // AudioWorklet de Pulso8. Recibe los BYTES del .wasm por mensaje y los compila aquí dentro
 // (enviar el módulo ya compilado no es fiable en todos los navegadores).
 //
-// Mensajes de entrada: init { bytes }, load { words }, play { tick }, stop,
+// Mensajes de entrada: init { bytes }, load { words }, play { tick }, pause, resume, stop,
 //   preview { track, instrument, pitch, velocity }, previewOff,
 //   scopes { scopes } (la ventana principal devuelve las ondas de un fotograma ya dibujado).
 // Mensajes de salida: ready, error { kind: 'engine' | 'song', message },
-//   frame { tick, playing, scopes } con 5 ondas de 256 muestras seguidas (Float32Array de 1280,
+//   frame { tick, playing, paused, scopes } con 5 ondas de 256 muestras seguidas (Float32Array de 1280,
 //   transferido). Las ondas salen de una reserva fija: el hilo de audio no crea ninguna mientras
 //   suena. Si la ventana principal se retrasa y la reserva se agota, se salta el fotograma.
 
@@ -47,6 +47,12 @@ class Pulso8Processor extends AudioWorkletProcessor {
           break;
         case 'play':
           if (this.x) this.x.p8_play(message.tick);
+          break;
+        case 'pause':
+          if (this.x) this.x.p8_pause();
+          break;
+        case 'resume':
+          if (this.x) this.x.p8_resume();
           break;
         case 'stop':
           if (this.x) this.x.p8_stop();
@@ -172,7 +178,13 @@ class Pulso8Processor extends AudioWorkletProcessor {
       for (let i = 0; i < SCOPE_LEN; i++) scopes[into + i] = f32[from + i];
     }
     this.port.postMessage(
-      { type: 'frame', tick: x.p8_position(), playing: x.p8_is_playing() === 1, scopes },
+      {
+        type: 'frame',
+        tick: x.p8_position(),
+        playing: x.p8_is_playing() === 1,
+        paused: x.p8_is_paused() === 1,
+        scopes,
+      },
       [scopes.buffer],
     );
   }

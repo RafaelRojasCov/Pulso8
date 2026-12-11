@@ -264,7 +264,7 @@ describe('la vista sigue al cabezal', () => {
   /** 264 px de nombres y 240 para diez pasos; un tick es un px. */
   const view = () => document.getElementById('patron')!;
   const send = (tick: number, playing = true) =>
-    act(() => sound.listeners.forEach((l) => l({ tick, playing, scopes: [] } satisfies PlayerFrame)));
+    act(() => sound.listeners.forEach((l) => l({ tick, playing, paused: false, scopes: [] } satisfies PlayerFrame)));
   const start = () => sound.starts.forEach((l) => l({ playing: true }, { playing: false }));
   const scrollTo = (left: number) => {
     view().scrollLeft = left;

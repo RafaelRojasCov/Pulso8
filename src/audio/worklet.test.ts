@@ -89,6 +89,53 @@ describe('pulso8-worklet.js', () => {
     expect(p.port.posted.some((m) => m.type === 'error')).toBe(false);
   });
 
+  test('pausa: el fotograma lo dice y la posición no avanza; reanudar sigue; parar vuelve al principio', async () => {
+    const p = loadProcessor(48000);
+    p.port.onmessage({ data: { type: 'init', bytes: wasm } });
+    await tick();
+    const song = createSong();
+    song.patterns[0]!.notes.push(
+      createNote({ trackId: song.tracks[0]!.id, start: 0, length: 384, pitch: 72 }),
+    );
+    p.port.onmessage({ data: { type: 'load', words: compilePattern(song, song.patterns[0]!.id).words } });
+    p.port.onmessage({ data: { type: 'play', tick: 0 } });
+    const frames = () => p.port.posted.filter((m) => m.type === 'frame');
+    const run = (size = 800) => {
+      const out = [new Float32Array(size), new Float32Array(size)];
+      p.process([], [out]);
+      return out[0]!;
+    };
+    const give = () => p.port.onmessage({ data: { type: 'scopes', scopes: frames().at(-1)!.scopes } });
+    run();
+    expect(frames().at(-1)).toMatchObject({ playing: true, paused: false });
+    p.port.onmessage({ data: { type: 'pause' } });
+    run();
+    give();
+    run(); // un fotograma más, ya con todo quieto
+    const paused = frames().at(-1)!;
+    expect(paused).toMatchObject({ playing: false, paused: true });
+    const at = paused.tick as number;
+    expect(at).toBeGreaterThan(0);
+    give();
+    const silent = run(4800);
+    expect(Math.max(...silent.map(Math.abs))).toBe(0);
+    give();
+    run();
+    expect(frames().at(-1)).toMatchObject({ paused: true, tick: at });
+    p.port.onmessage({ data: { type: 'resume' } });
+    give();
+    const resumed = run(4800);
+    expect(Math.max(...resumed.map(Math.abs))).toBeGreaterThan(0.01);
+    expect(frames().at(-1)).toMatchObject({ playing: true, paused: false });
+    expect(frames().at(-1)!.tick as number).toBeGreaterThan(at);
+    p.port.onmessage({ data: { type: 'pause' } });
+    p.port.onmessage({ data: { type: 'stop' } });
+    give();
+    run();
+    expect(frames().at(-1)).toMatchObject({ playing: false, paused: false, tick: 0 });
+    expect(p.port.posted.some((m) => m.type === 'error')).toBe(false);
+  });
+
   test('una canción inválida avisa; un fallo interno da silencio y un único error', async () => {
     const p = loadProcessor(44100);
     p.port.onmessage({ data: { type: 'init', bytes: wasm } });

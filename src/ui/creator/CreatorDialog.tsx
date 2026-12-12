@@ -23,6 +23,7 @@ import { pitchName } from '../piano/geometry';
 import {
   applyTemplate,
   changeType,
+  defaultPitch,
   draftFromSound,
   draftInput,
   draftSound,
@@ -485,7 +486,7 @@ function CreatorBody({ source, titleId }: { source: CreatorSource; titleId: stri
             value={pitch.value}
             min={pitch.min}
             max={pitch.max}
-            defaultValue={pitchKnob(start.draft.type === draft.type ? start.draft : newDraft(draft.type)).value}
+            defaultValue={pitchKnob({ ...draft, pitch: start.draft.type === draft.type ? start.draft.pitch : defaultPitch(draft.type) }).value}
             format={pitch.format}
             color={color}
             onBegin={() => {}}

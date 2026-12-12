@@ -39,6 +39,11 @@ export const PITCH_RANGE: Record<TrackKind, { min: number; max: number }> = {
   dpcm: { min: 0, max: 15 },
 };
 
+/** La altura de partida de un tipo: la de su primera plantilla o, en sample, la velocidad más alta. */
+export function defaultPitch(type: SoundType): number {
+  return templatesFor(type)[0]?.pitch ?? PITCH_RANGE[TYPE_KIND[type]].max;
+}
+
 /** Alturas del ruido que da **Al azar** (índice alto = grave): del hi-hat al retumbo. */
 const NOISE_PITCHES = [1, 2, 3, 5, 6, 8, 10, 12, 14] as const;
 
@@ -113,7 +118,7 @@ export function newDraft(type: SoundType = 'melodia'): Draft {
     nameEdited: false,
     category: TYPE_CATEGORIES[type][0]!,
     group: DRUM_GROUP[drum.model],
-    pitch: PITCH_RANGE[TYPE_KIND[type]].max,
+    pitch: defaultPitch(type),
     shape: { ...DEFAULT_SHAPE },
     template: null,
     macros: shapeToMacros(type, DEFAULT_SHAPE),

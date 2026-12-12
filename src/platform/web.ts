@@ -1,4 +1,14 @@
-import { binaryTypeOf, type FilePort, type Host, type HostHooks, type OpenedFile, TEXT_TYPES, type TextKind } from './files';
+import {
+  BINARY_OPEN_TYPES,
+  type BinaryKind,
+  binaryTypeOf,
+  type FilePort,
+  type Host,
+  type HostHooks,
+  type OpenedFile,
+  TEXT_TYPES,
+  type TextKind,
+} from './files';
 
 /** Lo que se usa de File System Access (no está en los tipos de TypeScript). */
 interface Writable {
@@ -55,11 +65,11 @@ function download(win: Window, data: BlobPart, name: string, type: string): void
 }
 
 /** Sin File System Access: un campo de archivo, con detección de «Cancelar». */
-function pickWithInput(win: Window, extension: string): Promise<File | null> {
+function pickWithInput(win: Window, extensions: string[]): Promise<File | null> {
   return new Promise((resolve) => {
     const input = win.document.createElement('input');
     input.type = 'file';
-    input.accept = `.${extension}`;
+    input.accept = extensions.map((extension) => `.${extension}`).join(',');
     input.addEventListener('change', () => resolve(input.files?.[0] ?? null), { once: true });
     input.addEventListener('cancel', () => resolve(null), { once: true });
     input.click();
@@ -83,8 +93,14 @@ export function createWebHost(win: FsWindow = window): Host {
         const file = await handle.getFile();
         return { name: file.name, text: await file.text(), handle };
       }
-      const file = await pickWithInput(win, TEXT_TYPES[kind].extension);
+      const file = await pickWithInput(win, [TEXT_TYPES[kind].extension]);
       return file ? { name: file.name, text: await file.text(), handle: DOWNLOAD } : null;
+    },
+
+    // Siempre con un campo de archivo: vale en todos los navegadores y no hace falta volver a escribir.
+    async openBinary(kind: BinaryKind) {
+      const file = await pickWithInput(win, BINARY_OPEN_TYPES[kind].extensions);
+      return file ? { name: file.name, bytes: new Uint8Array(await file.arrayBuffer()) } : null;
     },
 
     async save(text, name, handle) {

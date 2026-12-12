@@ -2,9 +2,11 @@ import { invoke } from '@tauri-apps/api/core';
 import { listen } from '@tauri-apps/api/event';
 import { getCurrentWindow } from '@tauri-apps/api/window';
 import { open, save } from '@tauri-apps/plugin-dialog';
-import { readTextFile } from '@tauri-apps/plugin-fs';
+import { readFile, readTextFile } from '@tauri-apps/plugin-fs';
 import { es } from '../i18n/es';
 import {
+  BINARY_OPEN_TYPES,
+  type BinaryKind,
   binaryTypeOf,
   type FilePort,
   hasExtension,
@@ -69,6 +71,15 @@ const files: FilePort = {
   async open(kind: TextKind = 'song') {
     const path = await inSpanish(() => open({ multiple: false, directory: false, filters: [filterOf(kind)] }));
     return path === null ? null : readText(path);
+  },
+
+  async openBinary(kind: BinaryKind) {
+    const { description, extensions } = BINARY_OPEN_TYPES[kind];
+    const path = await inSpanish(() =>
+      open({ multiple: false, directory: false, filters: [{ name: description, extensions }] }),
+    );
+    if (path === null) return null;
+    return { name: baseName(path), bytes: await inSpanish(() => readFile(path)) };
   },
 
   async save(text, name, handle) {

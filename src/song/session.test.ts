@@ -22,6 +22,7 @@ function setup() {
   const files = {
     open: vi.fn<FilePort['open']>(async () => null),
     save: vi.fn<FilePort['save']>(async () => 'handle-1'),
+    openBinary: vi.fn<FilePort['openBinary']>(async () => null),
     saveBinary: vi.fn<FilePort['saveBinary']>(async () => true),
   };
   let choice: UnsavedChoice = 'cancel';

@@ -232,3 +232,44 @@ describe('saveBinary: WAV', () => {
     expect(blobs[0]!.type).toBe('audio/wav');
   });
 });
+
+describe('openBinary: audio', () => {
+  /** Simula elegir `file` en el campo de archivo y guarda lo que aceptaba. */
+  function pick(file: File | null) {
+    const seen = { accept: '' };
+    vi.spyOn(HTMLInputElement.prototype, 'click').mockImplementation(function (this: HTMLInputElement) {
+      seen.accept = this.accept;
+      if (!file) {
+        this.dispatchEvent(new Event('cancel'));
+        return;
+      }
+      Object.defineProperty(this, 'files', { value: [file] });
+      this.dispatchEvent(new Event('change'));
+    });
+    return seen;
+  }
+
+  test('usa un campo de archivo que acepta audio y DPCM, y devuelve los bytes', async () => {
+    const seen = pick(new File([new Uint8Array([82, 73, 70, 70, 0, 255])], 'golpe.wav'));
+    // Aunque haya File System Access: el campo de archivo vale en todos los navegadores.
+    const picker = vi.fn();
+    const win = Object.assign(window, { showOpenFilePicker: picker });
+    const opened = await createWebHost(win).files.openBinary('audio');
+    expect(opened).toEqual({ name: 'golpe.wav', bytes: new Uint8Array([82, 73, 70, 70, 0, 255]) });
+    expect(seen.accept).toBe('.wav,.mp3,.ogg,.flac,.m4a,.aac,.dmc');
+    expect(picker).not.toHaveBeenCalled();
+  });
+
+  test('un .dmc llega tal cual', async () => {
+    pick(new File([new Uint8Array([0xff, 0x00, 0x55])], 'bombo.dmc'));
+    expect(await createWebHost(window).files.openBinary('audio')).toEqual({
+      name: 'bombo.dmc',
+      bytes: new Uint8Array([0xff, 0x00, 0x55]),
+    });
+  });
+
+  test('cancelar da null', async () => {
+    pick(null);
+    expect(await createWebHost(window).files.openBinary('audio')).toBeNull();
+  });
+});

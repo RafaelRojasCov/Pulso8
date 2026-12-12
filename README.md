@@ -14,7 +14,7 @@ Es la primera fase, «primer loop»:
 - Patrones de 1 a 16 compases, en 3/4 o 4/4, de 60 a 240 de tempo, con escala elegida (el piano atenúa las notas que no son de la escala).
 - Cuadrícula de pasos y piano roll, con velocidad de cada nota, zoom y edición con ratón o teclado.
 - Biblioteca de sonidos originales (melodías, bajos, arpegios, batería y efectos) que se sueltan sobre una pista.
-- Paquetes de sonidos (`.pulso8pack`): se instalan desde la biblioteca o arrastrándolos sobre ella, y añaden sonidos a la biblioteca. Son solo datos, se comprueban enteros al instalarlos y siguen instalados al volver a abrir. Las canciones guardan una copia de lo que usan, así que suenan igual sin el paquete. Cómo hacer uno: [`docs/paquetes-de-sonidos.md`](docs/paquetes-de-sonidos.md); hay un ejemplo en [`examples/`](examples/).
+- Paquetes de sonidos (`.pulso8pack`): se instalan desde la biblioteca o arrastrándolos sobre ella, y añaden sonidos a la biblioteca. Son solo datos, se comprueban enteros al instalarlos y siguen instalados al volver a abrir. Las canciones guardan una copia de lo que usan, así que suenan igual sin el paquete. Cómo hacer uno: [`docs/paquetes-de-sonidos.md`](docs/paquetes-de-sonidos.md); hay un ejemplo en [`examples/`](examples/). El **Creador de sonidos** (**Nuevo sonido**) crea sonidos propios de cualquier tipo sin escribir JSON, los guarda en **Mis sonidos** y los exporta como paquete.
 - Salida «Limpio» o «Televisor» (con menos graves, como sonaba en una tele).
 - Deshacer y rehacer, hasta 200 pasos.
 - Guardar y abrir canciones (`.pulso8`) y autoguardado: al volver a abrir la aplicación, la canción sigue donde estaba.

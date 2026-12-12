@@ -1,4 +1,4 @@
-import { ChevronDown, ChevronUp } from 'lucide-react';
+import { ChevronDown, ChevronUp, SlidersHorizontal } from 'lucide-react';
 import { motion } from 'motion/react';
 import { type ReactNode, useState, useSyncExternalStore } from 'react';
 import { es } from '../i18n/es';
@@ -6,6 +6,7 @@ import { useStudio } from '../song/store';
 import { IconButton } from './components/Button';
 import { KindGlyph } from './components/KindGlyph';
 import { ResizeHandle } from './components/ResizeHandle';
+import { openCreator } from './creator/openCreator';
 import { trackColor } from './kinds';
 import { NONE, NORMAL, useTransition } from './motion';
 
@@ -73,7 +74,14 @@ export function BottomPanel({ open, onOpenChange, tools, children }: BottomPanel
       )}
       <div className="flex h-bar shrink-0 items-center gap-3 pr-2 pl-4">
         <KindGlyph kind={track.kind} color={trackColor(tracks, track.id)} />
-        <h2 className="flex-1 truncate text-title font-medium">{track.name}</h2>
+        <h2 className="truncate text-title font-medium">{track.name}</h2>
+        <IconButton
+          icon={SlidersHorizontal}
+          label={es.creator.track.editSound(track.name)}
+          hint={es.creator.track.editSoundHint}
+          onClick={() => openCreator({ kind: 'track', trackId: track.id })}
+        />
+        <span className="flex-1" />
         {open && tools}
         <IconButton
           icon={open ? ChevronDown : ChevronUp}

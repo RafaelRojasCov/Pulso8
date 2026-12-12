@@ -398,3 +398,23 @@ test('el cabezal se mueve con la reproducción sin volver a dibujar', () => {
   send({ playing: false });
   expect(line().style.visibility).toBe('hidden');
 });
+
+test('el clic derecho en la cabecera de una pista o de un golpe abre «Editar el sonido»', async () => {
+  const { useCreator } = await import('../creator/openCreator');
+  const [, , bass, noise] = studio().song.tracks;
+  const head = screen.getByRole('button', { name: es.grid.select(bass!.name) }).parentElement!.parentElement!;
+  fireEvent.contextMenu(head, { clientX: 20, clientY: 30 });
+  const menu = screen.getByRole('menu', { name: es.creator.track.menu(bass!.name) });
+  fireEvent.click(within(menu).getByRole('menuitem', { name: es.creator.track.editSoundTitle }));
+  expect(useCreator.getState().source).toEqual({ kind: 'track', trackId: bass!.id });
+  // Al elegir, el foco vuelve a la pista: al cerrar el creador, vuelve ahí.
+  expect(document.activeElement).toBe(screen.getByRole('button', { name: es.grid.select(bass!.name) }));
+
+  const hit = noise!.kit![1]!;
+  fireEvent.contextMenu(screen.getByRole('button', { name: es.grid.select(hit.name) }), { clientX: 20, clientY: 30 });
+  fireEvent.click(screen.getByRole('menuitem', { name: es.creator.track.editSoundTitle }));
+  expect(useCreator.getState().source).toEqual({ kind: 'track', trackId: noise!.id });
+  expect(studio().selectedTrackId).toBe(noise!.id);
+  expect(studio().selectedHit).toBe(1);
+  useCreator.setState({ source: null });
+});

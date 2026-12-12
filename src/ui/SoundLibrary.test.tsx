@@ -9,7 +9,7 @@ import { examplePackText } from '../song/fixtures/examplePack';
 import { BUILT_IN_PRESETS, findPreset } from '../song/presets';
 import { useStudio } from '../song/store';
 import { useFileUi } from './fileUi';
-import { packLibrary } from './packActions';
+import { packLibrary, userSounds } from './packActions';
 import { attachShortcuts } from './useShortcuts';
 
 const sound = vi.hoisted(() => ({ preview: vi.fn(), previewOff: vi.fn() }));
@@ -272,7 +272,7 @@ describe('paquetes de sonidos', () => {
     const effects = screen.getByRole('region', { name: es.sounds.categories.efectos });
     expect(within(effects).getByRole('button', { name: 'Vida extra' })).toBeTruthy();
     // Detrás de los incorporados: el último de los efectos es el del paquete.
-    expect(within(effects).getAllByRole('button', { name: (n) => !n.startsWith('Usar') }).at(-1)!.textContent).toBe('Vida extra');
+    expect(within(effects).getAllByRole('button', { name: (n) => !n.startsWith('Usar') && !n.startsWith('Más acciones') }).at(-1)!.textContent).toBe('Vida extra');
   });
 
   test('se escuchan con su sample, se ponen con doble clic y se arrastran igual que los incorporados', async () => {
@@ -353,5 +353,70 @@ describe('paquetes de sonidos', () => {
   test('la biblioteca tiene el botón para instalar y el de los paquetes', () => {
     expect(screen.getByRole('button', { name: es.packs.install })).toBeTruthy();
     expect(screen.getByRole('button', { name: es.packs.manage })).toBeTruthy();
+  });
+});
+
+describe('Mis sonidos y el creador', () => {
+  const lib = es.creator.library;
+  const menuItems = () => screen.getAllByRole('menuitem').map((m) => m.textContent);
+
+  afterEach(async () => {
+    const { useCreator } = await import('./creator/openCreator');
+    useCreator.setState({ source: null });
+    for (const s of userSounds.store.getState().sounds) await userSounds.remove(s.id);
+  });
+
+  test('«Nuevo sonido» abre el creador', async () => {
+    const { useCreator } = await import('./creator/openCreator');
+    fireEvent.click(screen.getByRole('button', { name: lib.newSound }));
+    expect(useCreator.getState().source).toEqual({ kind: 'new' });
+  });
+
+  test('un sonido de Pulso8 solo ofrece editar una copia, también con el clic derecho', async () => {
+    const { useCreator } = await import('./creator/openCreator');
+    fireEvent.click(screen.getByRole('button', { name: lib.more('Héroe') }));
+    expect(screen.getByRole('menu', { name: lib.more('Héroe') })).toBeTruthy();
+    expect(menuItems()).toEqual([lib.editCopy]);
+    fireEvent.keyDown(screen.getByRole('menu'), { key: 'Escape' });
+    expect(screen.queryByRole('menu')).toBeNull();
+    expect(document.activeElement).toBe(item('Héroe'));
+
+    fireEvent.contextMenu(item('Héroe'), { clientX: 30, clientY: 40 });
+    fireEvent.click(screen.getByRole('menuitem', { name: lib.editCopy }));
+    expect(useCreator.getState().source).toEqual({ kind: 'copy', presetId: 'preset-heroe' });
+  });
+
+  test('los de Mis sonidos llevan su marca y se editan o se borran, con confirmación', async () => {
+    vi.useRealTimers();
+    const { useCreator } = await import('./creator/openCreator');
+    const base = preset('Bajo redondo');
+    await act(async () => {
+      const added = await userSounds.add({ category: 'bajos', instrument: { ...base.instrument, name: 'Mi bajo' }, pitch: 36 });
+      expect(added.ok).toBe(true);
+    });
+    const mine = item('Mi bajo');
+    expect(mine.getAttribute('aria-description')).toContain(lib.fromOwn);
+    expect(mine.querySelector('[data-own]')).not.toBeNull();
+    expect(mine.querySelector('[data-pack]')).toBeNull();
+
+    fireEvent.contextMenu(mine, { clientX: 30, clientY: 40 });
+    expect(menuItems()).toEqual([lib.edit, lib.editCopy, lib.remove]);
+    fireEvent.click(screen.getByRole('menuitem', { name: lib.edit }));
+    expect(useCreator.getState().source).toEqual({ kind: 'edit', id: 'mi-bajo' });
+
+    fireEvent.contextMenu(item('Mi bajo'), { clientX: 30, clientY: 40 });
+    fireEvent.click(screen.getByRole('menuitem', { name: lib.remove }));
+    const confirm = screen.getByRole('alertdialog', { name: lib.confirmTitle });
+    expect(confirm.textContent).toContain(lib.confirmRemove('Mi bajo'));
+    // Cancelar no borra nada.
+    fireEvent.click(within(confirm).getByRole('button', { name: lib.cancel }));
+    expect(userSounds.store.getState().sounds).toHaveLength(1);
+
+    fireEvent.contextMenu(item('Mi bajo'), { clientX: 30, clientY: 40 });
+    fireEvent.click(screen.getByRole('menuitem', { name: lib.remove }));
+    await act(async () => void fireEvent.click(within(screen.getByRole('alertdialog')).getByRole('button', { name: lib.confirm })));
+    expect(userSounds.store.getState().sounds).toEqual([]);
+    expect(screen.queryByRole('button', { name: 'Mi bajo' })).toBeNull();
+    expect(useFileUi.getState().message).toBe(lib.removed('Mi bajo'));
   });
 });

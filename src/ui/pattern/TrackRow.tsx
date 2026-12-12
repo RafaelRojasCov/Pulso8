@@ -1,5 +1,5 @@
 import { ChevronDown, ChevronRight, Headphones, Plus, VolumeX, X } from 'lucide-react';
-import { memo, type ReactNode, useState } from 'react';
+import { memo, type MouseEvent, type ReactNode, useCallback, useRef, useState } from 'react';
 import { useShallow } from 'zustand/react/shallow';
 import { es } from '../../i18n/es';
 import { applyPreset } from '../../song/applyPreset';
@@ -9,7 +9,9 @@ import { useStudio } from '../../song/store';
 import { type DrumHit, isDrumKind, type Note, type Track } from '../../song/types';
 import { IconButton, ON } from '../components/Button';
 import { KindGlyph } from '../components/KindGlyph';
+import { PopupMenu } from '../components/PopupMenu';
 import { Tooltip } from '../components/Tooltip';
+import { openCreator } from '../creator/openCreator';
 import { previewEdit } from '../notePreview';
 import { DRUM_HEIGHT, HEAD_WIDTH, TRACK_HEIGHT } from './layout';
 import { MiniRoll } from './MiniRoll';
@@ -63,6 +65,26 @@ export const TrackRow = memo(function TrackRow({ track, index, color, silent, la
   const [open, setOpen] = useState(true);
   const target = usePresetDrop(track, (id, only) => drop(id, only, track));
   const drum = isDrumKind(track.kind);
+  const root = useRef<HTMLDivElement>(null);
+  /** El menú de la pista (clic derecho o tecla de menú en su cabecera), y el golpe en el que se abrió. */
+  const [menu, setMenu] = useState<{ at: { x: number; y: number }; hit?: number } | null>(null);
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
+  const openMenu = (event: MouseEvent<HTMLElement>, hit?: number) => {
+    event.preventDefault();
+    const box = event.currentTarget.getBoundingClientRect();
+    // Con la tecla de menú no hay puntero: se abre bajo la cabecera.
+    const at = event.clientX === 0 && event.clientY === 0 ? { x: box.left + 24, y: box.bottom } : { x: event.clientX, y: event.clientY };
+    setMenu({ at, hit });
+  };
+  const closeMenu = useCallback((refocus: boolean) => {
+    const open = menuRef.current;
+    setMenu(null);
+    if (!open || !refocus) return;
+    // En el acto: si lo elegido abre un diálogo, al cerrarlo el foco vuelve aquí.
+    const names = root.current?.querySelectorAll<HTMLElement>('[data-row-name]');
+    names?.[open.hit === undefined ? 0 : open.hit + 1]?.focus();
+  }, []);
 
   const flip = (key: 'muted' | 'solo') =>
     edit((song) => {
@@ -75,11 +97,26 @@ export const TrackRow = memo(function TrackRow({ track, index, color, silent, la
   };
 
   return (
-    <div role="group" aria-label={t.track(track.name)} className="border-b border-line">
+    <div ref={root} role="group" aria-label={t.track(track.name)} className="border-b border-line">
+      <PopupMenu
+        label={es.creator.track.menu(track.name)}
+        items={[
+          {
+            label: es.creator.track.editSoundTitle,
+            onSelect: () => {
+              if (menuRef.current?.hit !== undefined) select(track.id, menuRef.current.hit);
+              openCreator({ kind: 'track', trackId: track.id });
+            },
+          },
+        ]}
+        at={menu?.at ?? null}
+        onClose={closeMenu}
+      />
       <Row
         height={drum ? DRUM_HEIGHT : TRACK_HEIGHT}
         target={target}
         layout={layout}
+        onContextMenu={(event) => openMenu(event)}
         head={
           <>
             {drum ? (
@@ -115,7 +152,7 @@ export const TrackRow = memo(function TrackRow({ track, index, color, silent, la
       {drum &&
         open &&
         track.kit!.map((hit, row) => (
-          <HitRow key={hit.id} track={track} hit={hit} row={row} notes={notes} color={color} dimmed={silent} layout={layout} onOpenRoll={() => openRoll(row)} />
+          <HitRow key={hit.id} track={track} hit={hit} row={row} notes={notes} color={color} dimmed={silent} layout={layout} onOpenRoll={() => openRoll(row)} onMenu={(event) => openMenu(event, row)} />
         ))}
     </div>
   );
@@ -131,10 +168,11 @@ interface HitRowProps {
   dimmed: boolean;
   layout: GridLayout;
   onOpenRoll: () => void;
+  onMenu: (event: MouseEvent<HTMLElement>) => void;
 }
 
 /** Un golpe del kit. */
-function HitRow({ track, hit, row, notes, color, dimmed, layout, onOpenRoll }: HitRowProps) {
+function HitRow({ track, hit, row, notes, color, dimmed, layout, onOpenRoll, onMenu }: HitRowProps) {
   const selected = useStudio((s) => s.selectedTrackId === track.id && s.selectedHit === row);
   const target = usePresetDrop(track, (id, only) => drop(id, only, track, row));
   const last = track.kit!.length === 1;
@@ -143,6 +181,7 @@ function HitRow({ track, hit, row, notes, color, dimmed, layout, onOpenRoll }: H
       height={DRUM_HEIGHT}
       target={target}
       layout={layout}
+      onContextMenu={onMenu}
       head={
         <>
           <span className="w-6 shrink-0" />
@@ -173,15 +212,18 @@ interface RowProps {
   layout: GridLayout;
   head: ReactNode;
   children: ReactNode;
+  /** Clic derecho o tecla de menú en la cabecera. */
+  onContextMenu?: (event: MouseEvent<HTMLElement>) => void;
 }
 
 /** Cabecera fija a la izquierda y contenido que se desplaza; admite sonidos arrastrados. */
-function Row({ height, target, layout, head, children }: RowProps) {
+function Row({ height, target, layout, head, children, onContextMenu }: RowProps) {
   const { over, refused, handlers } = target;
   const barWidth = layout.stepsPerBar * layout.stepWidth;
   return (
     <div className="group/row flex w-fit min-w-full" style={{ height }} {...handlers}>
       <div
+        onContextMenu={onContextMenu}
         className={`sticky left-0 z-10 flex shrink-0 items-center gap-0.5 pr-2 pl-1.5 transition-colors ${over && !refused ? 'bg-raised-hover' : 'bg-ground'}`}
         style={{ width: HEAD_WIDTH }}
       >
@@ -211,6 +253,7 @@ function Name({ name, selected, onSelect, children }: { name: string; selected: 
   return (
     <button
       type="button"
+      data-row-name
       aria-label={t.select(name)}
       aria-pressed={selected}
       onClick={onSelect}

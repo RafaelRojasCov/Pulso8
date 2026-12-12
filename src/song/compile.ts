@@ -8,11 +8,15 @@ const MAGIC = 0x50554c38;
 const VERSION = 2;
 const HEADER_WORDS = 16;
 const SEQUENCE_STEPS = 32;
+/** Pistas que acepta el motor (`MAX_TRACKS` en song.rs). */
+const MAX_TRACKS = 16;
 const KIND_CODE: Record<TrackKind, number> = { pulse: 0, triangle: 1, noise: 2, dpcm: 3 };
 
 export interface Compiled {
   words: Int32Array;
   auditionIndex: number;
+  /** Índice de la pista temporal para escuchar (`auditionKind`), o -1 si no la hay. */
+  auditionTrack: number;
   /** Índice del instrumento que usa cada pista; -1 en las de batería. */
   trackInstrument: number[];
   /** Por pista, el índice del instrumento de cada golpe de su kit. */
@@ -89,6 +93,11 @@ export interface CompileOptions {
   audition?: Instrument;
   /** Samples que trae ese sonido (uno de un paquete aún no puesto en la canción), en base64 por id. */
   auditionSamples?: Record<string, string>;
+  /**
+   * Canal de una pista temporal, sin notas, que se añade al final solo para escuchar un sonido de
+   * un tipo que la canción no tiene. No toca la canción. Sin sitio (16 pistas), no se añade.
+   */
+  auditionKind?: TrackKind;
   loop?: boolean;
 }
 
@@ -191,8 +200,9 @@ export function compilePattern(song: Song, patternId: string, opts: CompileOptio
   words[1] = VERSION;
   words[2] = Math.round(song.bpm * 100);
   words[3] = 0;
+  const auditionTrack = opts.auditionKind !== undefined && song.tracks.length < MAX_TRACKS ? song.tracks.length : -1;
   words[4] = ticks;
-  words[5] = song.tracks.length;
+  words[5] = song.tracks.length + (auditionTrack >= 0 ? 1 : 0);
   words[6] = instruments.length;
   words[7] = notes.length;
   words[8] = sampleIds.length;
@@ -201,6 +211,8 @@ export function compilePattern(song: Song, patternId: string, opts: CompileOptio
     const silent = track.muted || (anySolo && !track.solo);
     words.push(KIND_CODE[track.kind], track.volume, silent ? 1 : 0, 0);
   }
+  // La pista temporal suena al 100 % y nunca está callada.
+  if (auditionTrack >= 0) words.push(KIND_CODE[opts.auditionKind!], 100, 0, 0);
   words.push(...instrumentBlock);
   for (const n of notes) {
     words.push(n.track, n.start, n.length, n.pitch, n.velocity, n.instrument);
@@ -209,6 +221,7 @@ export function compilePattern(song: Song, patternId: string, opts: CompileOptio
   return {
     words: Int32Array.from(words),
     auditionIndex,
+    auditionTrack,
     trackInstrument,
     kitInstrument,
     noteCount,

@@ -4,7 +4,7 @@ import { es } from '../i18n/es';
 import { ticksToSeconds } from './clock';
 import { compilePattern, type Compiled } from '../song/compile';
 import { type StudioState, useStudio } from '../song/store';
-import type { Instrument, Song } from '../song/types';
+import type { Instrument, Song, TrackKind } from '../song/types';
 import { isDrumKind, patternTicks } from '../song/types';
 import { Player, type PlayerFrame } from './player';
 
@@ -79,6 +79,7 @@ interface Inputs {
   loop: boolean;
   audition: Instrument | undefined;
   auditionSamples: Record<string, string> | undefined;
+  auditionKind: TrackKind | undefined;
 }
 
 function sameWords(a: Int32Array, b: Int32Array): boolean {
@@ -97,6 +98,8 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
   let audition: Instrument | undefined;
   /** Samples que trae el sonido que se escucha (uno de un paquete aún no puesto en la canción). */
   let auditionSamples: Record<string, string> | undefined;
+  /** Canal de la pista temporal con la que se escucha un sonido de un tipo que la canción no tiene. */
+  let auditionKind: TrackKind | undefined;
   let inputs: Inputs | null = null;
   /** Lo último enviado al motor: los índices de instrumento salen de aquí. */
   let loaded: Compiled | null = null;
@@ -175,11 +178,12 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
       inputs.patternId === patternId &&
       inputs.loop === loop &&
       inputs.audition === audition &&
-      inputs.auditionSamples === auditionSamples;
+      inputs.auditionSamples === auditionSamples &&
+      inputs.auditionKind === auditionKind;
     if (loaded && same) return loaded;
-    const compiled = compilePattern(song, patternId, { audition, auditionSamples, loop });
+    const compiled = compilePattern(song, patternId, { audition, auditionSamples, auditionKind, loop });
     const changed = !loaded || !sameWords(compiled.words, loaded.words);
-    inputs = { song, patternId, loop, audition, auditionSamples };
+    inputs = { song, patternId, loop, audition, auditionSamples, auditionKind };
     loaded = compiled;
     // Lo último: `load` puede avisar de un fallo en el acto y olvidar lo recién anotado.
     if (changed) player.load(compiled.words);
@@ -336,6 +340,7 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
       if (instrument) {
         audition = instrument;
         auditionSamples = samples;
+        auditionKind = undefined;
       }
       const compiled = sync();
       let sound = compiled.trackInstrument[index]!;
@@ -350,6 +355,33 @@ export function createPlayback({ createPlayer, studio, hasGesture }: PlaybackDep
       }
       start();
       player.preview(index, sound, chipPitch, velocity);
+    },
+
+    /**
+     * Toca un sonido suelto hasta `previewOff`, con `pitch` como altura del chip. Suena en la pista
+     * `trackId` si es de su canal; si no, en la primera de su canal; y si la canción no tiene
+     * ninguna, en una pista temporal que solo existe en lo que se compila para escuchar (la
+     * canción no cambia). Devuelve la pista en la que suena: su índice, `tracks.length` si es la
+     * temporal, o null si no pudo sonar (sin gesto o sin sitio para la temporal).
+     */
+    audition(
+      instrument: Instrument,
+      pitch: number,
+      { velocity = 15, samples, trackId }: { velocity?: number; samples?: Record<string, string>; trackId?: string } = {},
+    ): number | null {
+      if (!hasGesture()) return null;
+      const { tracks } = studio.getState().song;
+      const preferred = tracks.findIndex((t) => t.id === trackId && t.kind === instrument.kind);
+      const index = preferred >= 0 ? preferred : tracks.findIndex((t) => t.kind === instrument.kind);
+      audition = instrument;
+      auditionSamples = samples;
+      auditionKind = index < 0 ? instrument.kind : undefined;
+      const compiled = sync();
+      const track = index >= 0 ? index : compiled.auditionTrack;
+      if (track < 0) return null;
+      start();
+      player.preview(track, compiled.auditionIndex, pitch, velocity);
+      return track;
     },
 
     previewOff(): void {

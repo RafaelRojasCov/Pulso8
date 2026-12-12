@@ -228,6 +228,7 @@ function Readout({ anchor, text }: { anchor: RefObject<HTMLElement | null>; text
     >
       {text}
     </div>,
-    document.body,
+    // Dentro de un <dialog> modal solo se ve lo que está dentro de él.
+    anchor.current?.closest('dialog') ?? document.body,
   );
 }

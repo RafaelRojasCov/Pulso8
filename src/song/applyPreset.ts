@@ -7,7 +7,7 @@ import type { Song, Track } from './types';
 export const PRESET_MIME = 'application/x-pulso8-preset';
 
 /** ¿Sirve este sonido para esta pista? Cada tipo de sonido va en su canal. */
-export function presetFits(preset: Preset, track: Pick<Track, 'kind'>): boolean {
+export function presetFits(preset: Pick<Preset, 'instrument'>, track: Pick<Track, 'kind'>): boolean {
   return preset.instrument.kind === track.kind;
 }
 
@@ -15,7 +15,7 @@ export function presetFits(preset: Preset, track: Pick<Track, 'kind'>): boolean 
  * Copia en la canción los samples que trae el sonido (los de un paquete): así suena igual en otro
  * equipo y aunque se desinstale el paquete. Va dentro de la misma edición que pone el sonido.
  */
-export function embedPresetSamples(song: Song, preset: Preset): void {
+export function embedPresetSamples(song: Song, preset: Pick<Preset, 'samples'>): void {
   for (const [id, data] of Object.entries(preset.samples ?? {})) song.samples[id] = data;
 }
 
@@ -33,13 +33,25 @@ interface ApplyOptions {
  */
 export function applyPreset(
   presetId: string,
-  { trackId, hit, onlyThisPattern = false }: ApplyOptions,
+  options: ApplyOptions,
   studio: Pick<StoreApi<StudioState>, 'getState'> = useStudio,
 ): boolean {
   const preset = findPreset(presetId);
+  return preset ? applySound(preset, options, studio) : false;
+}
+
+/**
+ * Lo mismo que `applyPreset` con un sonido que no está en la biblioteca (el del creador de
+ * sonidos): su instrumento, su altura y los samples que trae.
+ */
+export function applySound(
+  preset: Pick<Preset, 'instrument' | 'pitch' | 'samples'>,
+  { trackId, hit, onlyThisPattern = false }: ApplyOptions,
+  studio: Pick<StoreApi<StudioState>, 'getState'> = useStudio,
+): boolean {
   const state = studio.getState();
   const track = state.song.tracks.find((t) => t.id === trackId);
-  if (!preset || !track || !presetFits(preset, track)) return false;
+  if (!track || !presetFits(preset, track)) return false;
   const instrument = structuredClone(preset.instrument);
 
   if (track.kit) {

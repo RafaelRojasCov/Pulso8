@@ -572,6 +572,7 @@ export const es = {
       editSound: (name: string) => `Editar el sonido de ${name}`,
       editSoundTitle: 'Editar el sonido',
       editSoundHint: 'Abre el creador de sonidos con lo que suena en esta pista en el patrón actual.',
+      menu: (name: string) => `Acciones de ${name}`,
     },
   },
   /** Importar un audio como sample DPCM. */

@@ -79,6 +79,19 @@ describe('con File System Access', () => {
     expect(handle.writable.close).toHaveBeenCalled();
   });
 
+  test('un paquete se guarda con el filtro de paquetes, no el de canciones', async () => {
+    const handle = fakeHandle('b.pulso8pack');
+    const picker = vi.fn(async () => handle);
+    const win = Object.assign(window, { showSaveFilePicker: picker });
+    await createWebHost(win).files.save('texto', 'Mis sonidos.pulso8pack');
+    expect(picker).toHaveBeenCalledWith(
+      expect.objectContaining({
+        suggestedName: 'Mis sonidos.pulso8pack',
+        types: [expect.objectContaining({ accept: { 'application/json': ['.pulso8pack'] } })],
+      }),
+    );
+  });
+
   test('con un handle conocido no vuelve a preguntar', async () => {
     const handle = fakeHandle('b.pulso8');
     const picker = vi.fn();

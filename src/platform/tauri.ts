@@ -15,11 +15,11 @@ import {
   type OpenedFile,
   PACK_EXTENSION,
   TEXT_TYPES,
+  textKindOf,
   type TextKind,
 } from './files';
 
 const filterOf = (kind: TextKind) => ({ name: TEXT_TYPES[kind].description, extensions: [TEXT_TYPES[kind].extension] });
-const SONG_FILTER = filterOf('song');
 
 /** Nombre de archivo de una ruta, con `/` o `\`. */
 export function baseName(path: string): string {
@@ -84,7 +84,7 @@ const files: FilePort = {
 
   async save(text, name, handle) {
     const path =
-      typeof handle === 'string' ? handle : await inSpanish(() => save({ defaultPath: name, filters: [SONG_FILTER] }));
+      typeof handle === 'string' ? handle : await inSpanish(() => save({ defaultPath: name, filters: [filterOf(textKindOf(name))] }));
     if (path === null) return null;
     await writeBytes(path, new TextEncoder().encode(text));
     return path;

@@ -7,6 +7,7 @@ import {
   type HostHooks,
   type OpenedFile,
   TEXT_TYPES,
+  textKindOf,
   type TextKind,
 } from './files';
 
@@ -35,7 +36,6 @@ type FsWindow = Window & {
 const pickerTypes = (kind: TextKind) => [
   { description: TEXT_TYPES[kind].description, accept: { 'application/json': [`.${TEXT_TYPES[kind].extension}`] } },
 ];
-const SONG_TYPES = pickerTypes('song');
 
 /** Lo que `save` devuelve cuando solo se pudo descargar: no hay dónde volver a escribir. */
 const DOWNLOAD = Object.freeze({ download: true });
@@ -111,7 +111,7 @@ export function createWebHost(win: FsWindow = window): Host {
       let target = handle as FileHandle | undefined;
       if (!target || typeof target.createWritable !== 'function') {
         try {
-          target = await win.showSaveFilePicker({ suggestedName: name, types: SONG_TYPES });
+          target = await win.showSaveFilePicker({ suggestedName: name, types: pickerTypes(textKindOf(name)) });
         } catch (error) {
           if (isAbort(error)) return null;
           throw error;

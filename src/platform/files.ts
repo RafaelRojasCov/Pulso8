@@ -11,6 +11,11 @@ export const TEXT_TYPES: Record<TextKind, { extension: string; description: stri
   pack: { extension: PACK_EXTENSION, description: es.packs.pickerDescription },
 };
 
+/** Qué tipo de archivo de texto es por su nombre: paquete si acaba en `.pulso8pack`; si no, canción. */
+export function textKindOf(name: string): TextKind {
+  return hasExtension(name, PACK_EXTENSION) ? 'pack' : 'song';
+}
+
 /** ¿Tiene el nombre esa extensión? Sin distinguir mayúsculas. */
 export function hasExtension(name: string, extension: string): boolean {
   return name.toLowerCase().endsWith(`.${extension}`);

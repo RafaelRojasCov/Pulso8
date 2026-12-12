@@ -341,3 +341,55 @@ test.describe('accesibilidad', () => {
     expect(heights.at(-1)).toBe(48);
   });
 });
+
+test.describe('creador de sonidos', () => {
+  test('se maneja con el teclado, pasa axe y guarda en Mis sonidos, en silencio', async ({ page }, info) => {
+    await openApp(page);
+    // En silencio: con las pistas calladas, la escucha de cada cambio no se oye.
+    for (const track of ['Melodía', 'Armonía', 'Bajo', 'Ruido', 'Samples']) {
+      await page.getByRole('button', { name: `Silenciar ${track}` }).click();
+    }
+
+    await tabTo(page, 'Nuevo sonido');
+    await page.keyboard.press('Enter');
+    const dialog = page.getByRole('dialog', { name: 'Creador de sonidos' });
+    await expect(dialog).toBeVisible();
+    await expect(dialog.getByRole('radio', { name: 'Melodía' })).toBeFocused();
+    await expect(dialog.getByText('La pista Melodía está callada')).toBeVisible();
+    await axe(page, info, 'el creador de sonidos');
+
+    // Otro tipo con las flechas; el nombre sigue a la plantilla.
+    await page.keyboard.press('ArrowRight');
+    await expect(dialog.getByRole('radio', { name: 'Armonía' })).toBeFocused();
+    await expect(dialog.getByRole('textbox', { name: 'Nombre' })).toHaveValue('Alegre');
+
+    // Una perilla con las flechas.
+    await tabTo(page, 'Caída');
+    const decay = dialog.getByRole('slider', { name: 'Caída' });
+    const before = await decay.getAttribute('aria-valuenow');
+    await page.keyboard.press('ArrowUp');
+    await expect(decay).not.toHaveAttribute('aria-valuenow', before!);
+
+    // Avanzado, también por teclado, y axe con las secuencias a la vista.
+    await tabTo(page, 'Avanzado');
+    await page.keyboard.press('Enter');
+    await expect(dialog.getByRole('group', { name: 'Volumen' }).getByRole('slider').first()).toBeVisible();
+    await axe(page, info, 'el creador con Avanzado abierto');
+
+    // El sample, con su forma de onda.
+    await dialog.getByRole('radio', { name: 'Sample' }).click();
+    await expect(dialog.getByRole('img', { name: 'Forma de onda del sample' })).toBeVisible();
+    await axe(page, info, 'el creador con un sample');
+    await dialog.getByRole('radio', { name: 'Armonía' }).click();
+
+    // Un nombre propio y Guardar, con el teclado.
+    const name = dialog.getByRole('textbox', { name: 'Nombre' });
+    await name.fill('Mi acorde');
+    await tabTo(page, 'Guardar en Mis sonidos');
+    await page.keyboard.press('Enter');
+    await expect(dialog).toBeHidden();
+    await expect(page.getByRole('button', { name: 'Nuevo sonido' })).toBeFocused();
+    await expect(page.getByTestId('preset-Mi acorde')).toBeVisible();
+    expect(await listen(page, 300), 'nada sonó').toBeLessThan(1e-3);
+  });
+});

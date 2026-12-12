@@ -304,6 +304,29 @@ describe('compilePattern', () => {
     expect(without.words[HEADER + 5 * TRACK_WORDS + without.auditionIndex * INSTRUMENT_WORDS + 140]).toBe(-1);
   });
 
+  test('una pista temporal para escuchar un tipo que la canción no tiene, sin tocar la canción', () => {
+    const { song } = setup();
+    expect(compile(song).auditionTrack).toBe(-1);
+    const without = { ...song, tracks: song.tracks.filter((t) => t.kind !== 'dpcm') };
+    const audition = createInstrument('Golpe', 'dpcm', { sampleId: 'bombo' });
+    const out = compile(without, { audition, auditionKind: 'dpcm' });
+    expect(out.auditionTrack).toBe(4);
+    const parsed = parse(out.words);
+    expect(parsed.tracks).toHaveLength(5);
+    // Canal DPCM, al 100 % y sin callar.
+    expect(parsed.tracks[4]).toEqual([3, 100, 0, 0]);
+    expect(parsed.length).toBeGreaterThan(parsed.expectedLength);
+    expect(without.tracks).toHaveLength(4);
+  });
+
+  test('sin sitio para la pista temporal no la añade', () => {
+    const { song } = setup();
+    const full = { ...song, tracks: Array.from({ length: 16 }, (_, i) => ({ ...song.tracks[0]!, id: `p${i}` })) };
+    const out = compile(full, { audition: createInstrument('Golpe', 'noise'), auditionKind: 'noise' });
+    expect(out.auditionTrack).toBe(-1);
+    expect(out.words[5]).toBe(16);
+  });
+
   test('patrón inexistente lanza un error claro', () => {
     expect(() => compilePattern(createSong(), 'nope')).toThrow(/nope/);
   });

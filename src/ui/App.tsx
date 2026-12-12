@@ -3,6 +3,7 @@ import { playback, usePlayback } from '../audio/playback';
 import { es } from '../i18n/es';
 import { useStudio } from '../song/store';
 import { BottomPanel } from './BottomPanel';
+import { CreatorDialog } from './creator/CreatorDialog';
 import { Notice } from './components/Notice';
 import { fileUi, useFileUi } from './fileUi';
 import { keyOff, keyOn } from './notePreview';
@@ -95,6 +96,7 @@ export function App() {
       <PlaybackError />
       <FileNotice />
       <UnsavedDialog />
+      <CreatorDialog />
     </div>
   );
 }

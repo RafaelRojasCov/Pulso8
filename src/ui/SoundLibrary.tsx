@@ -1,7 +1,8 @@
-import { Check, Package, PackagePlus } from 'lucide-react';
+import { Check, Ellipsis, Package, PackagePlus, Plus, Star } from 'lucide-react';
 import {
   type KeyboardEvent,
   type PointerEvent,
+  useCallback,
   useEffect,
   useMemo,
   useRef,
@@ -24,6 +25,8 @@ import type { Track } from '../song/types';
 import { isDrumKind } from '../song/types';
 import { IconButton } from './components/Button';
 import { KindGlyph } from './components/KindGlyph';
+import type { MenuItem } from './components/Menu';
+import { PopupMenu } from './components/PopupMenu';
 import { Switch } from './components/Switch';
 import { Tooltip } from './components/Tooltip';
 import { fileUi } from './fileUi';
@@ -31,6 +34,8 @@ import { KIND_COLOR } from './kinds';
 import { installPackFiles, pickAndInstallPack, usePackDrag } from './packActions';
 import { PacksDialog } from './PacksDialog';
 import { setDraggedPreset } from './presetDrag';
+import { openCreator } from './creator/openCreator';
+import { ownId, RemoveSoundDialog } from './RemoveSoundDialog';
 
 /** Lo que dura un clic al escuchar; mantener pulsado dura lo que se mantenga. */
 const AUDITION_MS = 400;
@@ -155,6 +160,10 @@ export function SoundLibrary() {
   const [message, setMessage] = useState('');
   const [tabStop, setTabStop] = useState(presets[0]!.instrument.id);
   const [packsOpen, setPacksOpen] = useState(false);
+  /** El menú de un sonido: dónde se abrió y de cuál. */
+  const [menu, setMenu] = useState<{ preset: Preset; at: { x: number; y: number } } | null>(null);
+  /** El sonido de Mis sonidos que se va a borrar, a la espera de confirmar. */
+  const [removing, setRemoving] = useState<Preset | null>(null);
   /** Hay un archivo encima de la ventana: en el navegador lo ve la página; en el escritorio, Tauri. */
   const fileOver = useFileDrop();
   const windowDrag = usePackDrag((s) => s.dragging);
@@ -199,6 +208,26 @@ export function SoundLibrary() {
     );
   };
 
+  const menuItems = (preset: Preset): MenuItem[] => {
+    const own = preset.own ? ownId(preset) : null;
+    return [
+      ...(own ? [{ label: es.creator.library.edit, onSelect: () => openCreator({ kind: 'edit', id: own }) }] : []),
+      { label: es.creator.library.editCopy, onSelect: () => openCreator({ kind: 'copy', presetId: preset.instrument.id }) },
+      ...(own ? [{ label: es.creator.library.remove, onSelect: () => setRemoving(preset) }] : []),
+    ];
+  };
+
+  const menuRef = useRef(menu);
+  menuRef.current = menu;
+  const closeMenu = useCallback((refocus: boolean) => {
+    const open = menuRef.current;
+    setMenu(null);
+    // En el acto, antes de lo que se eligió: si abre un diálogo, al cerrarlo el foco vuelve aquí.
+    if (open && refocus) {
+      listRef.current?.querySelector<HTMLElement>(`[data-preset-item="${CSS.escape(open.preset.instrument.id)}"]`)?.focus();
+    }
+  }, []);
+
   const move = (event: KeyboardEvent<HTMLElement>, preset: Preset) => {
     const items = [...(listRef.current?.querySelectorAll<HTMLElement>('[data-preset-item]') ?? [])];
     const at = items.indexOf(event.currentTarget);
@@ -223,6 +252,12 @@ export function SoundLibrary() {
     >
       <div className="flex h-bar shrink-0 items-center gap-2 pr-2 pl-4">
         <h2 className="flex-1 text-title font-medium">{es.sounds.title}</h2>
+        <IconButton
+          icon={Plus}
+          label={es.creator.library.newSound}
+          hint={es.creator.library.newSoundHint}
+          onClick={() => openCreator({ kind: 'new' })}
+        />
         <IconButton icon={Package} label={es.packs.manage} hint={es.packs.manageHint} onClick={() => setPacksOpen(true)} />
       </div>
       <p className="shrink-0 truncate px-4 pb-2 text-label text-ink-soft">{targetName}</p>
@@ -270,6 +305,10 @@ export function SoundLibrary() {
                         setDraggedPreset({ preset, onlyThisPattern: onlyPattern });
                       }}
                       onUse={() => use(preset)}
+                      onMenu={(at) => {
+                        audition.stop();
+                        setMenu({ preset, at });
+                      }}
                     />
                   ))}
                 </ul>
@@ -300,6 +339,13 @@ export function SoundLibrary() {
         </div>
       )}
       <PacksDialog open={packsOpen} onClose={() => setPacksOpen(false)} />
+      <PopupMenu
+        label={menu ? es.creator.library.more(menu.preset.instrument.name) : ''}
+        items={menu ? menuItems(menu.preset) : []}
+        at={menu?.at ?? null}
+        onClose={closeMenu}
+      />
+      <RemoveSoundDialog preset={removing} onClose={() => setRemoving(null)} />
       <div className="shrink-0 border-t border-line p-2">
         {!drum && <Switch label={es.sounds.onlyPattern} hint={es.sounds.onlyPatternHint} checked={onlyPattern} onChange={setOnlyPattern} />}
         <p aria-live="polite" data-testid="sounds-message" className="min-h-8 px-3 pt-1 text-label text-ink-soft">
@@ -325,6 +371,8 @@ interface PresetItemProps {
   onTap: () => void;
   onDragStart: () => void;
   onUse: () => void;
+  /** Abre el menú del sonido en ese punto (clic derecho, tecla de menú o el botón «más»). */
+  onMenu: (at: { x: number; y: number }) => void;
 }
 
 function PresetItem({
@@ -341,11 +389,12 @@ function PresetItem({
   onTap,
   onDragStart,
   onUse,
+  onMenu,
 }: PresetItemProps) {
   const { instrument } = preset;
   const notes = [
     fits ? null : es.sounds.forTracks(forTracks, list.format(forTracks)),
-    preset.pack ? es.sounds.fromPack(preset.pack.name) : null,
+    preset.own ? es.creator.library.fromOwn : preset.pack ? es.sounds.fromPack(preset.pack.name) : null,
   ].filter((note) => note !== null);
   const hint = notes.length > 0 ? notes.join(' ') : undefined;
   const press = (event: PointerEvent) => {
@@ -354,7 +403,7 @@ function PresetItem({
   const row = (
     <button
       type="button"
-      data-preset-item
+      data-preset-item={instrument.id}
       data-fits={fits}
       draggable
       tabIndex={tabStop ? 0 : -1}
@@ -378,6 +427,14 @@ function PresetItem({
         onDragStart();
       }}
       onDragEnd={() => setDraggedPreset(null)}
+      onContextMenu={(event) => {
+        event.preventDefault();
+        // Con la tecla de menú no hay puntero: se abre bajo el sonido.
+        if (event.clientX === 0 && event.clientY === 0) {
+          const box = event.currentTarget.getBoundingClientRect();
+          onMenu({ x: box.left + 12, y: box.bottom });
+        } else onMenu({ x: event.clientX, y: event.clientY });
+      }}
       className={`flex h-9 w-full items-center gap-3 rounded-control px-3 text-left transition-colors ${
         inUse ? 'bg-raised inset-ring inset-ring-edge' : 'hover:bg-raised-hover'
       } ${fits ? 'text-ink' : 'text-ink-soft'}`}
@@ -386,7 +443,15 @@ function PresetItem({
         <KindGlyph kind={instrument.kind} color={KIND_COLOR[instrument.kind]} />
       </span>
       <span className="min-w-0 flex-1 truncate">{instrument.name}</span>
-      {preset.pack && (
+      {preset.own && (
+        <Star
+          size={14}
+          aria-hidden
+          data-own
+          className="shrink-0 text-ink-soft group-focus-within:invisible group-hover:invisible"
+        />
+      )}
+      {preset.pack && !preset.own && (
         <Package
           size={14}
           aria-hidden
@@ -400,15 +465,30 @@ function PresetItem({
   return (
     <li data-testid={`preset-${instrument.name}`} className="group relative">
       {hint ? <Tooltip label={instrument.name} hint={hint}>{row}</Tooltip> : row}
-      <button
-        type="button"
-        tabIndex={tabStop ? 0 : -1}
-        aria-label={es.sounds.useHint(instrument.name)}
-        onClick={onUse}
-        className="absolute top-1 right-1 hidden h-7 items-center rounded-control bg-raised-hover px-2 font-medium text-ink inset-ring inset-ring-edge group-focus-within:flex group-hover:flex hover:bg-edge hover:text-on-color"
-      >
-        {es.sounds.use}
-      </button>
+      <div className="absolute top-1 right-1 hidden items-center gap-1 group-focus-within:flex group-hover:flex">
+        <button
+          type="button"
+          tabIndex={tabStop ? 0 : -1}
+          aria-label={es.creator.library.more(instrument.name)}
+          aria-haspopup="menu"
+          onClick={(event) => {
+            const box = event.currentTarget.getBoundingClientRect();
+            onMenu({ x: box.left, y: box.bottom + 4 });
+          }}
+          className="flex size-7 items-center justify-center rounded-control bg-raised-hover text-ink inset-ring inset-ring-edge hover:bg-edge hover:text-on-color"
+        >
+          <Ellipsis size={16} aria-hidden />
+        </button>
+        <button
+          type="button"
+          tabIndex={tabStop ? 0 : -1}
+          aria-label={es.sounds.useHint(instrument.name)}
+          onClick={onUse}
+          className="flex h-7 items-center rounded-control bg-raised-hover px-2 font-medium text-ink inset-ring inset-ring-edge hover:bg-edge hover:text-on-color"
+        >
+          {es.sounds.use}
+        </button>
+      </div>
     </li>
   );
 }

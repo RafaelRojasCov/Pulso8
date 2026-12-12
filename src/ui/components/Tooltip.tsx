@@ -80,7 +80,10 @@ export function Tooltip({ children, disabled = false, ...content }: TooltipProps
       onBlur={close}
     >
       {cloneElement(children, open && !disabled && content.hint ? { 'aria-describedby': id } : {})}
-      {open && !disabled && createPortal(<Bubble {...content} id={id} anchor={anchor} />, document.body)}
+      {open &&
+        !disabled &&
+        // Dentro de un <dialog> modal solo se ve lo que está dentro de él: la explicación va ahí.
+        createPortal(<Bubble {...content} id={id} anchor={anchor} />, anchor.current?.closest('dialog') ?? document.body)}
     </span>
   );
 }

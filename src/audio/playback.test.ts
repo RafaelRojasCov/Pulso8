@@ -550,6 +550,44 @@ describe('escuchar', () => {
     expect(player.previews.at(-1)![1]).toBe(7);
   });
 
+  test('un sonido suelto suena en la pista pedida si es de su canal; si no, en la primera de su canal', () => {
+    const { player, playback, s } = setup();
+    const [, pad] = s().song.tracks;
+    const sound = createInstrument('Prueba', 'pulse');
+    expect(playback.audition(sound, 72, { trackId: pad!.id })).toBe(1);
+    expect(player.previews.at(-1)).toEqual([1, 6, 72, 15]);
+    // La pista pedida es de otro canal: la primera de pulso.
+    expect(playback.audition(sound, 72, { trackId: s().song.tracks[2]!.id })).toBe(0);
+    expect(player.previews.at(-1)).toEqual([0, 6, 72, 15]);
+  });
+
+  test('sin pista de su canal suena en una pista temporal, sin tocar la canción', () => {
+    const { player, playback, s } = setup();
+    const song = s().song;
+    s().replaceSong({ ...song, tracks: song.tracks.filter((t) => t.kind !== 'dpcm') });
+    const sound = createInstrument('Golpe', 'dpcm', { sampleId: 'mio' });
+    const samples = { mio: 'AQID' };
+    expect(() => playback.audition(sound, 15, { samples })).not.toThrow();
+    const expected = compilePattern(s().song, s().selectedPatternId, {
+      audition: sound,
+      auditionSamples: samples,
+      auditionKind: 'dpcm',
+    });
+    expect(expected.auditionTrack).toBe(4);
+    expect(player.loads.at(-1)).toEqual(expected.words);
+    expect(player.previews.at(-1)).toEqual([4, expected.auditionIndex, 15, 15]);
+    expect(s().song.tracks).toHaveLength(4);
+    // Escuchar luego en una pista de verdad quita la temporal.
+    playback.preview(s().song.tracks[0]!.id, 60, { instrument: createInstrument('Otro', 'pulse') });
+    expect(player.loads.at(-1)![5]).toBe(4);
+  });
+
+  test('un sonido suelto no suena antes del primer gesto', () => {
+    const { player, playback } = setup(false);
+    expect(playback.audition(createInstrument('Prueba', 'pulse'), 60)).toBeNull();
+    expect(player.previews).toEqual([]);
+  });
+
   test('arranca el motor, pero no antes del primer gesto', () => {
     const before = setup(false);
     before.playback.preview(before.s().song.tracks[0]!.id, 60);

@@ -40,7 +40,7 @@ const SLUG = /^[a-z0-9]+(?:-[a-z0-9]+)*$/;
 const VERSION = /^\d{1,4}(?:\.\d{1,4}){0,3}$/;
 
 /** Rangos de cada secuencia según el canal, en las unidades del motor. */
-const RANGES: Record<'volume' | 'arpeggio' | 'pitch' | 'timbre', Record<TrackKind, [number, number]>> = {
+export const RANGES: Record<'volume' | 'arpeggio' | 'pitch' | 'timbre', Record<TrackKind, [number, number]>> = {
   // Volumen 0–15; en el triángulo, más de 0 es encendido.
   volume: { pulse: [0, 15], triangle: [0, 15], noise: [0, 15], dpcm: [0, 15] },
   // Semitonos; en ruido y DPCM, pasos del índice 0–15 del chip.

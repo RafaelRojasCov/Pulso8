@@ -69,6 +69,17 @@ test('se ve al sonar, se queda quieto en su sitio en pausa y se oculta al parar'
   expect(line.style.visibility).toBe('hidden');
 });
 
+test('oculta, la línea vuelve al principio: no ensancha la vista con una posición vieja', () => {
+  // Si se quedara al final de un patrón largo, al acortarlo la vista podría quedar desplazada a un hueco vacío.
+  const { container } = render(<Playhead pixelsPerTick={2} offset={10} />);
+  const line = container.querySelector<HTMLElement>('[data-playhead]')!;
+  send(2000, true, false);
+  expect(line.style.transform).toBe('translateX(4000px)');
+  send(0, false, false);
+  expect(line.style.visibility).toBe('hidden');
+  expect(line.style.transform).toBe('translateX(0px)');
+});
+
 test('la línea no recoge clics: no se interpone con lo que hay debajo', () => {
   const { container } = render(<Playhead pixelsPerTick={2} offset={10} />);
   const line = container.querySelector<HTMLElement>('[data-playhead]')!;

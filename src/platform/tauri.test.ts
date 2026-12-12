@@ -93,6 +93,14 @@ describe('archivos', () => {
     expect(saved()).toEqual({ path: 'C:\\música\\a.pulso8', text: 'texto' });
   });
 
+  test('un paquete se guarda con el filtro de paquetes', async () => {
+    mocks.save.mockResolvedValue('/x/a.pulso8pack');
+    await createTauriHost().files.save('texto', 'a.pulso8pack');
+    expect(mocks.save).toHaveBeenCalledWith(
+      expect.objectContaining({ defaultPath: 'a.pulso8pack', filters: [expect.objectContaining({ extensions: ['pulso8pack'] })] }),
+    );
+  });
+
   test('guardar con una ruta conocida no pregunta', async () => {
     await createTauriHost().files.save('texto', 'a.pulso8', '/x/a.pulso8');
     expect(mocks.save).not.toHaveBeenCalled();

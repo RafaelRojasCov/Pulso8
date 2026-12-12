@@ -287,6 +287,26 @@ export const es = {
       unusedSample: 'ningún sonido lo usa: quítalo para que el paquete pese menos',
     },
   },
+  exportPack: {
+    /** La sección de arriba de «Paquetes de sonidos». */
+    mine: 'Mis sonidos',
+    button: 'Exportar paquete…',
+    empty: 'Aún no has creado sonidos propios. Crea uno y podrás exportarlo como paquete.',
+    title: 'Exportar paquete',
+    intro: 'Elige los sonidos y dale un nombre. Se guarda un archivo .pulso8pack que se puede instalar en otro Pulso8.',
+    sounds: 'Sonidos del paquete',
+    name: 'Nombre del paquete',
+    id: 'Id',
+    idHint: 'Sin tildes ni espacios. Si instalas dos paquetes con el mismo id, el último reemplaza al primero.',
+    version: 'Versión',
+    author: 'Autor',
+    description: 'Descripción (opcional)',
+    save: 'Guardar paquete…',
+    cancel: 'Cancelar',
+    saved: (fileName: string, count: number) =>
+      `Paquete «${fileName}» guardado con ${count === 1 ? '1 sonido' : `${count} sonidos`}.`,
+    saveFailed: (reason: string) => `No se pudo guardar el paquete. ${reason}`,
+  },
   userSounds: {
     /** Nombre fijo del paquete local de sonidos propios. */
     name: 'Mis sonidos',

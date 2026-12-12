@@ -57,9 +57,11 @@ export function Playhead({ pixelsPerTick, offset }: PlayheadProps) {
     ({ tick, shown }) => {
       const line = ref.current;
       if (!line) return;
-      // En pausa el cabezal se queda donde estaba; parado, se oculta.
+      // En pausa el cabezal se queda donde estaba; parado, se oculta y vuelve al principio: oculto
+      // sigue contando para el ancho desplazable, y al final de un patrón largo que luego se acorta
+      // dejaría la vista desplazada a un hueco vacío.
       line.style.visibility = shown ? 'visible' : 'hidden';
-      if (shown) line.style.transform = `translateX(${tick * pixelsPerTick}px)`;
+      line.style.transform = `translateX(${shown ? tick * pixelsPerTick : 0}px)`;
     },
     [pixelsPerTick],
   );

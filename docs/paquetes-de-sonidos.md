@@ -13,7 +13,7 @@ No hace falta escribir JSON para tener sonidos propios. El **Creador de sonidos*
 - **Nuevo sonido**: junto al título **Sonidos** de la biblioteca. Crea un sonido de cualquier tipo.
 - **Editar**: en el menú de un sonido de **Mis sonidos**.
 - **Editar una copia**: en el menú de cualquier otro sonido de la biblioteca. El original no cambia.
-- **Editar el sonido**: el botón de perillas de la cabecera de cada pista. Abre una copia de lo que suena en esa pista.
+- **Editar el sonido**: en el menú del clic derecho de la cabecera de una pista (o de un golpe de batería), o con el botón del panel inferior. Abre lo que suena en esa pista en el patrón actual.
 
 ### Los cinco tipos
 

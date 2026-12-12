@@ -12,13 +12,15 @@ const INPUT =
 
 interface ExportPackFormProps {
   sounds: readonly UserSound[];
+  /** El id del título: el diálogo que lo contiene lo usa como su nombre. */
+  titleId?: string;
   /** Se guardó el paquete: el mensaje de lo que pasó. */
   onSaved: (message: string) => void;
   onCancel: () => void;
 }
 
 /** Formulario para exportar Mis sonidos como un paquete `.pulso8pack`. */
-export function ExportPackForm({ sounds, onSaved, onCancel }: ExportPackFormProps) {
+export function ExportPackForm({ sounds, titleId, onSaved, onCancel }: ExportPackFormProps) {
   const [chosen, setChosen] = useState<ReadonlySet<string>>(() => new Set(sounds.map((s) => s.id)));
   const [name, setName] = useState('');
   const [id, setId] = useState('');
@@ -69,7 +71,7 @@ export function ExportPackForm({ sounds, onSaved, onCancel }: ExportPackFormProp
         void save();
       }}
     >
-      <h2 className="text-title font-medium">{t.title}</h2>
+      <h2 id={titleId} className="text-title font-medium">{t.title}</h2>
       <p className="mt-2 text-ink-soft">{t.intro}</p>
       <fieldset className="mt-4">
         <legend className="text-label text-ink-soft">{t.sounds}</legend>

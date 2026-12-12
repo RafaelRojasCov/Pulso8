@@ -86,6 +86,7 @@ export function PacksDialog({ open, onClose }: PacksDialogProps) {
       {open && exporting && (
         <ExportPackForm
           sounds={mine}
+          titleId={titleId}
           onSaved={(message) => {
             setStatus(message);
             closeExport();

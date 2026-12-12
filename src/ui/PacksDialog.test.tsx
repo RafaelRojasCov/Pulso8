@@ -141,6 +141,16 @@ test('con 0 sonidos, Exportar paquete está deshabilitado y explica por qué', (
   expect(screen.queryByRole('heading', { name: es.exportPack.title })).toBeNull();
 });
 
+test('con el formulario de exportar abierto, el diálogo sigue teniendo nombre', async () => {
+  await addSound();
+  const { container } = show();
+  fireEvent.click(screen.getByRole('button', { name: es.exportPack.button }));
+  const dialog = container.querySelector('dialog')!;
+  const label = document.getElementById(dialog.getAttribute('aria-labelledby') ?? '');
+  expect(label?.textContent).toBe(es.exportPack.title);
+  await clearSounds();
+});
+
 test('Exportar paquete abre el formulario; guardar vuelve a la lista y lo dice', async () => {
   files.save.mockResolvedValue({});
   await addSound();

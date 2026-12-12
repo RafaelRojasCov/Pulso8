@@ -1,5 +1,5 @@
 import { describe, expect, test } from 'vitest';
-import { exportFileName, safeFileName, songFileName } from './files';
+import { AUDIO_EXTENSIONS, BINARY_OPEN_TYPES, exportFileName, safeFileName, songFileName } from './files';
 
 describe('songFileName', () => {
   test('añade la extensión', () => {
@@ -55,5 +55,13 @@ describe('exportFileName', () => {
   test('con título o patrón vacíos sigue siendo un nombre válido y corto', () => {
     expect(exportFileName('', '')).toMatch(/\.wav$/);
     expect(exportFileName('x'.repeat(300), 'y').length).toBeLessThanOrEqual(100 + '.wav'.length);
+  });
+});
+
+describe('abrir audio', () => {
+  test('los formatos que se pueden importar, y el DPCM que se usa tal cual', () => {
+    expect(AUDIO_EXTENSIONS).toEqual(['wav', 'mp3', 'ogg', 'flac', 'm4a', 'aac', 'dmc']);
+    expect(BINARY_OPEN_TYPES.audio.extensions).toEqual(AUDIO_EXTENSIONS);
+    expect(BINARY_OPEN_TYPES.audio.description).toBeTruthy();
   });
 });

@@ -13,6 +13,7 @@ const mocks = vi.hoisted(() => {
     open: vi.fn(),
     save: vi.fn(),
     readTextFile: vi.fn(),
+    readFile: vi.fn(),
     invoke: vi.fn(async (command: string, ..._args: unknown[]): Promise<unknown> =>
       command === 'frontend_ready' ? state.ready : undefined,
     ),
@@ -40,7 +41,7 @@ vi.mock('@tauri-apps/api/window', () => ({
   }),
 }));
 vi.mock('@tauri-apps/plugin-dialog', () => ({ open: mocks.open, save: mocks.save }));
-vi.mock('@tauri-apps/plugin-fs', () => ({ readTextFile: mocks.readTextFile }));
+vi.mock('@tauri-apps/plugin-fs', () => ({ readTextFile: mocks.readTextFile, readFile: mocks.readFile }));
 
 const { createTauriHost } = await import('./tauri');
 const { es } = await import('../i18n/es');
@@ -156,6 +157,43 @@ describe('archivos', () => {
     expect(decodeURIComponent(options.headers.path)).toBe('/x/a.wav');
     mocks.save.mockResolvedValue(null);
     expect(await createTauriHost().files.saveBinary(bytes, 'a.wav')).toBe(false);
+  });
+});
+
+describe('openBinary: audio', () => {
+  test('filtra por los formatos de audio y el DPCM, y lee los bytes de la ruta elegida', async () => {
+    mocks.open.mockResolvedValue('/música/golpe.WAV');
+    mocks.readFile.mockResolvedValue(new Uint8Array([82, 73, 70, 70]));
+    expect(await createTauriHost().files.openBinary('audio')).toEqual({
+      name: 'golpe.WAV',
+      bytes: new Uint8Array([82, 73, 70, 70]),
+    });
+    expect(mocks.open).toHaveBeenCalledWith({
+      multiple: false,
+      directory: false,
+      filters: [
+        { name: es.sampleImport.pickerDescription, extensions: ['wav', 'mp3', 'ogg', 'flac', 'm4a', 'aac', 'dmc'] },
+      ],
+    });
+    expect(mocks.readFile).toHaveBeenCalledWith('/música/golpe.WAV');
+  });
+
+  test('un .dmc llega tal cual', async () => {
+    mocks.open.mockResolvedValue('C:\\samples\\bombo.dmc');
+    mocks.readFile.mockResolvedValue(new Uint8Array([0xff, 0x00]));
+    expect(await createTauriHost().files.openBinary('audio')).toEqual({ name: 'bombo.dmc', bytes: new Uint8Array([0xff, 0x00]) });
+  });
+
+  test('cancelar da null y no lee nada', async () => {
+    mocks.open.mockResolvedValue(null);
+    expect(await createTauriHost().files.openBinary('audio')).toBeNull();
+    expect(mocks.readFile).not.toHaveBeenCalled();
+  });
+
+  test('un fallo al leer llega en español', async () => {
+    mocks.open.mockResolvedValue('/x/a.mp3');
+    mocks.readFile.mockRejectedValueOnce('forbidden path');
+    await expect(createTauriHost().files.openBinary('audio')).rejects.toThrow(es.file.systemError('forbidden path'));
   });
 });
 

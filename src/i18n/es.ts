@@ -396,4 +396,11 @@ export const es = {
     show: 'Mostrar el panel',
     resize: 'Altura del panel',
   },
+  /** Importar un audio como sample DPCM. */
+  sampleImport: {
+    pickerDescription: 'Audio o sample DPCM',
+    unreadable: 'No se pudo leer el audio. Prueba con un archivo WAV, MP3, OGG o FLAC.',
+    silent: 'El audio está en silencio: no hay nada que convertir en sample.',
+    truncated: (seconds: string) => `El audio era más largo de lo que cabe en un sample: se ha quedado en ${seconds} s.`,
+  },
 } as const;

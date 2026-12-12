@@ -29,6 +29,24 @@ export function binaryTypeOf(name: string): { extension: string; mime: string; d
   return known ? { extension, ...known } : null;
 }
 
+/** Los archivos binarios que se abren: audio para hacer un sample. */
+export type BinaryKind = 'audio';
+
+/**
+ * Formatos de audio que se pueden importar como sample. El `.dmc` ya es DPCM del chip: se usa tal
+ * cual, sin decodificar; quien lo abre lo distingue por la extensión.
+ */
+export const AUDIO_EXTENSIONS = ['wav', 'mp3', 'ogg', 'flac', 'm4a', 'aac', 'dmc'];
+
+export const BINARY_OPEN_TYPES: Record<BinaryKind, { extensions: string[]; description: string }> = {
+  audio: { extensions: AUDIO_EXTENSIONS, description: es.sampleImport.pickerDescription },
+};
+
+export interface OpenedBinary {
+  name: string;
+  bytes: Uint8Array;
+}
+
 export interface OpenedFile {
   name: string;
   text: string;
@@ -41,6 +59,8 @@ export interface FilePort {
   open(kind?: TextKind): Promise<OpenedFile | null>;
   /** Con `handle` escribe ahí sin preguntar; sin él pide dónde. Devuelve el handle, o null si se canceló. */
   save(text: string, name: string, handle?: unknown): Promise<unknown | null>;
+  /** Pide un archivo binario de ese tipo y lo lee entero; null si se canceló. */
+  openBinary(kind: BinaryKind): Promise<OpenedBinary | null>;
   /** false si se canceló. */
   saveBinary(bytes: Uint8Array, name: string): Promise<boolean>;
   /**

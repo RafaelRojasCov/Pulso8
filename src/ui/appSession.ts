@@ -22,6 +22,7 @@ const host = () =>
 export const files: FilePort = {
   open: async (kind) => (await host()).files.open(kind),
   save: async (text, name, handle) => (await host()).files.save(text, name, handle),
+  openBinary: async (kind) => (await host()).files.openBinary(kind),
   saveBinary: async (bytes, name) => (await host()).files.saveBinary(bytes, name),
   // Mientras no se sepa la plataforma, lo prudente: que haga falta un clic.
   get binaryNeedsGesture() {

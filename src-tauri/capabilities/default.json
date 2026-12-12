@@ -10,6 +10,7 @@
     "core:window:allow-destroy",
     "dialog:allow-open",
     "dialog:allow-save",
-    "fs:allow-read-text-file"
+    "fs:allow-read-text-file",
+    "fs:allow-read-file"
   ]
 }

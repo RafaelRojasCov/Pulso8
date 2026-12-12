@@ -6,7 +6,7 @@ const hooks = vi.hoisted(() => ({ current: null as HostHooks | null }));
 vi.mock('../audio/playback', () => ({ playback: { stop: vi.fn() } }));
 vi.mock('../platform', () => ({
   loadHost: async (): Promise<Host> => ({
-    files: { open: async () => null, save: async () => null, saveBinary: async () => false },
+    files: { open: async () => null, save: async () => null, openBinary: async () => null, saveBinary: async () => false },
     attach: (given) => {
       hooks.current = given;
       return () => {};

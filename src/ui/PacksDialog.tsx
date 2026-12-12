@@ -1,11 +1,13 @@
-import { PackagePlus } from 'lucide-react';
+import { PackagePlus, Upload } from 'lucide-react';
 import { useEffect, useId, useRef, useState } from 'react';
 import { es } from '../i18n/es';
 import type { SoundPack } from '../song/pack';
 import { Button } from './components/Button';
-import { packLibrary, pickAndInstallPack, usePacks } from './packActions';
+import { ExportPackForm } from './ExportPackForm';
+import { packLibrary, pickAndInstallPack, useUserSounds, usePacks } from './packActions';
 
 const t = es.packs;
+const x = es.exportPack;
 
 interface PacksDialogProps {
   open: boolean;
@@ -15,6 +17,8 @@ interface PacksDialogProps {
 /** «Paquetes de sonidos»: los instalados, con su autor, versión y sonidos; instalar y desinstalar. */
 export function PacksDialog({ open, onClose }: PacksDialogProps) {
   const packs = usePacks();
+  const mine = useUserSounds();
+  const [exporting, setExporting] = useState(false);
   const dialog = useRef<HTMLDialogElement>(null);
   /** El botón que abrió el diálogo: al cerrar, el foco vuelve a él. */
   const opener = useRef<Element | null>(null);
@@ -22,6 +26,8 @@ export function PacksDialog({ open, onClose }: PacksDialogProps) {
   const [status, setStatus] = useState('');
   const titleId = useId();
   const introId = useId();
+  const emptyId = useId();
+  const mineId = useId();
 
   useEffect(() => {
     const element = dialog.current;
@@ -30,6 +36,7 @@ export function PacksDialog({ open, onClose }: PacksDialogProps) {
       opener.current = document.activeElement;
       setStatus('');
       setConfirming(null);
+      setExporting(false);
       element.showModal();
       element.querySelector<HTMLButtonElement>('[data-autofocus]')?.focus();
     } else if (!open && element.open) {
@@ -49,6 +56,12 @@ export function PacksDialog({ open, onClose }: PacksDialogProps) {
     requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>(`[data-uninstall="${id}"]`)?.focus());
   };
 
+  /** Vuelve de «Exportar paquete» a la lista, con el foco en el botón que lo abrió. */
+  const closeExport = () => {
+    setExporting(false);
+    requestAnimationFrame(() => dialog.current?.querySelector<HTMLButtonElement>('[data-export]')?.focus());
+  };
+
   const uninstall = async (pack: SoundPack) => {
     setConfirming(null);
     const message = await packLibrary.uninstall(pack.id);
@@ -64,12 +77,23 @@ export function PacksDialog({ open, onClose }: PacksDialogProps) {
       aria-describedby={introId}
       onCancel={(event) => {
         event.preventDefault();
-        if (confirming) cancelConfirm(confirming);
+        if (exporting) closeExport();
+        else if (confirming) cancelConfirm(confirming);
         else onClose();
       }}
       className="m-auto w-[34rem] max-w-[90vw] rounded-well border border-edge bg-panel p-6 text-ink backdrop:bg-sunken/70"
     >
-      {open && (
+      {open && exporting && (
+        <ExportPackForm
+          sounds={mine}
+          onSaved={(message) => {
+            setStatus(message);
+            closeExport();
+          }}
+          onCancel={closeExport}
+        />
+      )}
+      {open && !exporting && (
         <>
           <h2 id={titleId} className="text-title font-medium">
             {t.title}
@@ -77,6 +101,33 @@ export function PacksDialog({ open, onClose }: PacksDialogProps) {
           <p id={introId} className="mt-2 text-ink-soft">
             {t.intro}
           </p>
+          <section aria-labelledby={mineId} className="mt-4 rounded-control border border-line px-4 py-3">
+            <div className="flex items-start gap-3">
+              <div className="min-w-0 flex-1">
+                <h3 id={mineId} className="truncate font-medium">
+                  {x.mine}
+                </h3>
+                {mine.length === 0 ? (
+                  <p id={emptyId} className="text-label text-ink-soft">
+                    {x.empty}
+                  </p>
+                ) : (
+                  <p className="text-label text-ink-soft">{t.sounds(mine.length)}</p>
+                )}
+              </div>
+              <button
+                type="button"
+                data-export
+                aria-disabled={mine.length === 0 || undefined}
+                aria-describedby={mine.length === 0 ? emptyId : undefined}
+                onClick={mine.length === 0 ? undefined : () => setExporting(true)}
+                className="inline-flex h-9 shrink-0 items-center gap-2 rounded-control bg-raised px-3 font-medium text-ink transition-colors aria-disabled:opacity-40 not-aria-disabled:hover:bg-raised-hover"
+              >
+                <Upload size={16} aria-hidden />
+                {x.button}
+              </button>
+            </div>
+          </section>
           {packs.length === 0 ? (
             <p className="mt-4 rounded-control bg-sunken/40 px-4 py-3 text-ink-soft">{t.empty}</p>
           ) : (

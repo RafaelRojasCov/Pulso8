@@ -5,11 +5,11 @@ import { es } from '../i18n/es';
 import { examplePackText } from '../song/fixtures/examplePack';
 import { findPreset } from '../song/presets';
 
-const files = vi.hoisted(() => ({ open: vi.fn() }));
+const files = vi.hoisted(() => ({ open: vi.fn(), save: vi.fn() }));
 vi.mock('./appSession', () => ({ files }));
 
 const { PacksDialog } = await import('./PacksDialog');
-const { packLibrary } = await import('./packActions');
+const { packLibrary, userSounds } = await import('./packActions');
 
 const t = es.packs;
 const onClose = vi.fn();
@@ -97,4 +97,61 @@ test('Escape y Cerrar lo cierran', () => {
   expect(onClose).toHaveBeenCalledTimes(1);
   fireEvent(screen.getByRole('dialog'), new Event('cancel', { cancelable: true }));
   expect(onClose).toHaveBeenCalledTimes(2);
+});
+
+const addSound = () =>
+  act(async () => {
+    await userSounds.add({
+      category: 'melodias',
+      pitch: 60,
+      instrument: {
+        id: 'x',
+        name: 'Chispa',
+        kind: 'pulse',
+        volume: { values: [15], loop: -1, release: -1 },
+        arpeggio: { values: [0], loop: -1, release: -1 },
+        pitch: { values: [0], loop: -1, release: -1 },
+        timbre: { values: [2], loop: -1, release: -1 },
+      },
+    });
+  });
+const clearSounds = async () => {
+  for (const sound of [...userSounds.store.getState().sounds]) await userSounds.remove(sound.id);
+};
+
+test('Mis sonidos sale arriba con su cuenta y sin Desinstalar', async () => {
+  await addSound();
+  await install();
+  show();
+  const mine = screen.getByRole('region', { name: es.exportPack.mine });
+  expect(mine.textContent).toContain('1 sonido');
+  expect(within(mine).queryByRole('button', { name: /Desinstalar/ })).toBeNull();
+  expect(mine.compareDocumentPosition(screen.getByRole('list', { name: t.list })) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy();
+  expect((within(mine).getByRole('button', { name: es.exportPack.button }) as HTMLButtonElement).getAttribute('aria-disabled')).toBeNull();
+  await clearSounds();
+});
+
+test('con 0 sonidos, Exportar paquete está deshabilitado y explica por qué', () => {
+  show();
+  const button = screen.getByRole('button', { name: es.exportPack.button });
+  expect(button.getAttribute('aria-disabled')).toBe('true');
+  expect(screen.getByText(es.exportPack.empty)).toBeTruthy();
+  expect(button.getAttribute('aria-describedby')).toBe(screen.getByText(es.exportPack.empty).id);
+  fireEvent.click(button);
+  expect(screen.queryByRole('heading', { name: es.exportPack.title })).toBeNull();
+});
+
+test('Exportar paquete abre el formulario; guardar vuelve a la lista y lo dice', async () => {
+  files.save.mockResolvedValue({});
+  await addSound();
+  show();
+  fireEvent.click(screen.getByRole('button', { name: es.exportPack.button }));
+  expect(screen.getByRole('heading', { name: es.exportPack.title })).toBeTruthy();
+  fireEvent.change(screen.getByLabelText(es.exportPack.name), { target: { value: 'Mi paquete' } });
+  fireEvent.change(screen.getByLabelText(es.exportPack.author), { target: { value: 'Ana' } });
+  await act(async () => void fireEvent.click(screen.getByRole('button', { name: es.exportPack.save })));
+  expect(files.save).toHaveBeenCalledWith(expect.any(String), 'Mi paquete.pulso8pack');
+  expect(screen.queryByRole('heading', { name: es.exportPack.title })).toBeNull();
+  expect(screen.getByTestId('packs-status').textContent).toBe(es.exportPack.saved('Mi paquete.pulso8pack', 1));
+  await clearSounds();
 });

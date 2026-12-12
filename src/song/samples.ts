@@ -1,19 +1,10 @@
 /**
- * Samples de batería, sintetizados en código y codificados como DPCM del 2A03.
- *
- * El chip empieza cada sample desde su nivel actual (0 al sonar la primera vez), suma o resta 2
- * por bit, primero el bit menos significativo, y se queda en 0..126 (ver crates/engine/src/dpcm.rs).
- * Se codifican a la velocidad 15 (33 143 Hz), la más alta. Todo es determinista.
+ * Samples de batería, sintetizados en código y codificados como DPCM del 2A03 con `encodeVoice`
+ * (src/sound/dpcm.ts), a la velocidad 15. Todo es determinista: los bytes no deben cambiar nunca
+ * (samples.test.ts guarda su huella).
  */
 
-const RATE_HZ = 1_789_773 / 54;
-/** Bytes máximos de un sample del chip. */
-const MAX_BYTES = 4081;
-/** Nivel alrededor del que oscila la señal: deja sitio por arriba y por abajo. */
-const CENTER = 64;
-const MAX_LEVEL = 126;
-/** Bits en los que el centro baja a 0 al final, para que el nivel acabe en reposo sin chasquido. */
-const FADE_BITS = 1200;
+import { type Voice, encodeVoice } from '../sound/dpcm';
 
 /** Ruido determinista (xorshift32) entre -1 y 1. */
 function noiseSource(seed: number): () => number {
@@ -27,9 +18,6 @@ function noiseSource(seed: number): () => number {
     return state / 0x7fffffff - 1;
   };
 }
-
-/** Señal entre -1 y 1 en el instante `t` (segundos); cada sonido tiene su propia memoria. */
-type Voice = (t: number, dt: number) => number;
 
 function kick(): Voice {
   let phase = 0;
@@ -149,42 +137,21 @@ function impact(): Voice {
   };
 }
 
-/** Pasa la señal por el codificador del chip: cada bit sube o baja el nivel 2 unidades. */
-function encode(voice: Voice, seconds: number, amplitude: number): Uint8Array {
-  const bits = Math.min(MAX_BYTES * 8, Math.ceil((seconds * RATE_HZ) / 8) * 8);
-  const bytes = new Uint8Array(bits / 8);
-  const dt = 1 / RATE_HZ;
-  const fadeStart = bits - FADE_BITS;
-  let level = 0;
-  for (let i = 0; i < bits; i++) {
-    // El centro sube de 0 a CENTER en cuanto empieza y baja suave hasta 0 al final.
-    const fade = i < fadeStart ? 1 : 0.5 + 0.5 * Math.cos((Math.PI * (i - fadeStart)) / FADE_BITS);
-    const target = fade * (CENTER + amplitude * voice(i * dt, dt));
-    if (level < target && level + 2 <= MAX_LEVEL) {
-      level += 2;
-      bytes[i >> 3]! |= 1 << (i & 7);
-    } else if (level >= 2) {
-      level -= 2;
-    }
-  }
-  return bytes;
-}
-
 export function makeSamples(): Record<string, Uint8Array> {
   return {
-    bombo: encode(kick(), 0.2, 54),
-    caja: encode(snare(), 0.2, 50),
-    tom: encode(tom(), 0.3, 52),
+    bombo: encodeVoice(kick(), 0.2, 54),
+    caja: encodeVoice(snare(), 0.2, 50),
+    tom: encodeVoice(tom(), 0.3, 52),
     // Los que se añadieron después. Cada uno con su amplitud: el ruido pide menos para no recortar.
-    'bombo-profundo': encode(kickDeep(), 0.5, 54),
-    'bombo-seco': encode(kickTight(), 0.16, 52),
-    'tom-grave': encode(tomAt(112, 66, 0.2, 0.07), 0.45, 52),
-    'tom-medio': encode(tomAt(250, 150, 0.14, 0.04), 0.35, 52),
-    'tom-agudo': encode(tomAt(420, 270, 0.1, 0.03), 0.28, 52),
-    cencerro: encode(cowbell(), 0.3, 44),
-    timpani: encode(timpani(), 0.97, 52),
-    palmas: encode(claps(), 0.28, 48),
-    impacto: encode(impact(), 0.4, 50),
+    'bombo-profundo': encodeVoice(kickDeep(), 0.5, 54),
+    'bombo-seco': encodeVoice(kickTight(), 0.16, 52),
+    'tom-grave': encodeVoice(tomAt(112, 66, 0.2, 0.07), 0.45, 52),
+    'tom-medio': encodeVoice(tomAt(250, 150, 0.14, 0.04), 0.35, 52),
+    'tom-agudo': encodeVoice(tomAt(420, 270, 0.1, 0.03), 0.28, 52),
+    cencerro: encodeVoice(cowbell(), 0.3, 44),
+    timpani: encodeVoice(timpani(), 0.97, 52),
+    palmas: encodeVoice(claps(), 0.28, 48),
+    impacto: encodeVoice(impact(), 0.4, 50),
   };
 }
 
